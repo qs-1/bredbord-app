@@ -368,6 +368,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     setFramed(!!info?.pictureCustom);
     setFraming(true);
   };
+  // While framing, the desk only moves its view: a tap can't pick up or move anything.
+  useEffect(() => send({ type: 'look', on: framing }), [framing, send]);
   // The picture is the 4:3 middle of the desk, as the desk draws it (see `picture` in the website's view.ts).
   const frame = useMemo(() => {
     const { w, h } = deskSize;
@@ -572,37 +574,51 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.bar}>
-        <Pressable style={s.icon} onPress={leave} android_ripple={{ color: C.press, borderless: true }}>
-          <Icon name="chevl" color={C.ink} />
-        </Pressable>
-        <Pressable
-          style={s.titleBox}
-          onPress={() => {
-            setNewTitle(titleNow.current);
-            setRenaming(true);
-          }}
-          accessibilityLabel="Rename"
-        >
-          <Text style={s.title} numberOfLines={1}>
-            {title}
-          </Text>
-        </Pressable>
         <Pressable
           style={s.icon}
-          onPress={() => void share()}
-          accessibilityLabel="Share"
+          onPress={framing ? cancelFraming : leave}
           android_ripple={{ color: C.press, borderless: true }}
         >
-          <Icon name="share" color={C.ink} />
+          <Icon name="chevl" color={C.ink} />
         </Pressable>
-        <Pressable
-          style={[s.power, state.on && { backgroundColor: C.ink, borderColor: C.ink }]}
-          onPress={() => send({ type: 'power' })}
-          android_ripple={{ color: C.press }}
-        >
-          <Icon name="power" color={state.on ? '#fff' : C.ink} />
-          <Text style={[s.powerText, state.on && { color: '#fff' }]}>{state.on ? 'Power off' : 'Power on'}</Text>
-        </Pressable>
+        {framing ? (
+          <View style={s.titleBox}>
+            <Text style={s.title} numberOfLines={1}>
+              Preview picture
+            </Text>
+          </View>
+        ) : (
+          <>
+            <Pressable
+              style={s.titleBox}
+              onPress={() => {
+                setNewTitle(titleNow.current);
+                setRenaming(true);
+              }}
+              accessibilityLabel="Rename"
+            >
+              <Text style={s.title} numberOfLines={1}>
+                {title}
+              </Text>
+            </Pressable>
+            <Pressable
+              style={s.icon}
+              onPress={() => void share()}
+              accessibilityLabel="Share"
+              android_ripple={{ color: C.press, borderless: true }}
+            >
+              <Icon name="share" color={C.ink} />
+            </Pressable>
+            <Pressable
+              style={[s.power, state.on && { backgroundColor: C.ink, borderColor: C.ink }]}
+              onPress={() => send({ type: 'power' })}
+              android_ripple={{ color: C.press }}
+            >
+              <Icon name="power" color={state.on ? '#fff' : C.ink} />
+              <Text style={[s.powerText, state.on && { color: '#fff' }]}>{state.on ? 'Power off' : 'Power on'}</Text>
+            </Pressable>
+          </>
+        )}
       </View>
 
       <View
@@ -661,24 +677,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               pointerEvents="none"
               style={[s.frameLine, { left: frame.x, top: frame.y, width: frame.w, height: frame.h }]}
             />
-            <Reanimated.View
-              entering={RISE}
-              exiting={SINK}
-              style={[s.hint, { bottom: above, flexWrap: 'wrap', justifyContent: 'flex-end' }]}
-            >
-              <Text style={[s.hintText, { flexBasis: '100%' }]}>Move the view so the preview shows what you want</Text>
-              <Pressable style={s.hintCancel} onPress={cancelFraming}>
-                <Text style={s.hintCancelText}>Cancel</Text>
-              </Pressable>
-              {framed && (
-                <Pressable style={s.hintCancel} onPress={resetFramed}>
-                  <Text style={s.hintCancelText}>Reset</Text>
-                </Pressable>
-              )}
-              <Pressable style={s.hintCancel} onPress={takeFramed}>
-                <Text style={[s.hintCancelText, { color: '#fff' }]}>Use this view</Text>
-              </Pressable>
-            </Reanimated.View>
           </>
         )}
         {!!state.task && (
@@ -1000,19 +998,35 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         />
       </BottomSheet>
 
-      <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
-        <Tool icon="chip" label="Parts" on={partsOpen} onPress={() => parts.current?.go(partsOpen ? 0 : 1)} />
-        <Tool icon="wire" label="Wire" on={state.wire} onPress={() => send({ type: 'wire' })} />
-        <Pressable style={s.tool} onPress={() => setColours((v) => !v)}>
-          <View style={s.toolInner}>
-            <View style={[s.toolTint, colours && s.toolOn]} />
-            <View style={[s.swatch, { backgroundColor: WIRE[state.color] }]} />
-            <Text style={[s.toolText, colours && { color: C.ink }]}>Colour</Text>
-          </View>
-        </Pressable>
-        <Tool icon="undo" label="Undo" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
-        <Tool icon="redo" label="Redo" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
-      </View>
+      {framing ? (
+        <View style={[s.tools, s.frameBar, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
+          <Text style={s.frameText} numberOfLines={2}>
+            Move the view until the picture shows what you want
+          </Text>
+          {framed && (
+            <Pressable style={s.frameBtn} onPress={resetFramed} android_ripple={{ color: C.press }}>
+              <Text style={s.frameBtnText}>Reset</Text>
+            </Pressable>
+          )}
+          <Pressable style={[s.frameBtn, s.frameUse]} onPress={takeFramed} android_ripple={{ color: C.press }}>
+            <Text style={[s.frameBtnText, { color: '#fff' }]}>Use this view</Text>
+          </Pressable>
+        </View>
+      ) : (
+        <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
+          <Tool icon="chip" label="Parts" on={partsOpen} onPress={() => parts.current?.go(partsOpen ? 0 : 1)} />
+          <Tool icon="wire" label="Wire" on={state.wire} onPress={() => send({ type: 'wire' })} />
+          <Pressable style={s.tool} onPress={() => setColours((v) => !v)}>
+            <View style={s.toolInner}>
+              <View style={[s.toolTint, colours && s.toolOn]} />
+              <View style={[s.swatch, { backgroundColor: WIRE[state.color] }]} />
+              <Text style={[s.toolText, colours && { color: C.ink }]}>Colour</Text>
+            </View>
+          </Pressable>
+          <Tool icon="undo" label="Undo" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
+          <Tool icon="redo" label="Redo" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
+        </View>
+      )}
     </View>
   );
 }
@@ -1210,6 +1224,20 @@ const s = StyleSheet.create({
     elevation: 16,
   },
   tool: { flex: 1, height: TOOLS_HEIGHT, alignItems: 'center', justifyContent: 'center' },
+  frameBar: { alignItems: 'center', gap: 8, paddingHorizontal: 16 },
+  frameText: { flex: 1, fontFamily: F.regular, fontSize: 13, lineHeight: 18, color: C.ink2 },
+  frameBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    borderRadius: R.control,
+    borderWidth: 1,
+    borderColor: C.line2,
+    backgroundColor: C.card,
+    overflow: 'hidden',
+  },
+  frameUse: { backgroundColor: C.ink, borderColor: C.ink },
+  frameBtnText: { fontFamily: F.medium, fontSize: 14, color: C.ink },
   toolInner: {
     width: '86%',
     height: TOOLS_HEIGHT - 10,

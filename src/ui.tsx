@@ -380,6 +380,7 @@ function Lift({
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+  const scale = a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] });
   const menuHeight = items.length * 48;
   const below = at.y + at.height + 12 + menuHeight < height - 24;
   const menuTop = below ? at.y + at.height + 12 : Math.max(24, at.y - menuHeight - 12);
@@ -389,14 +390,22 @@ function Lift({
       <Animated.View style={[s.fill, s.dim, { opacity: a }]}>
         <Pressable style={{ flex: 1 }} onPress={onClose} />
       </Animated.View>
+      {/* The shadow is its own layer, fading with the dim, so none lingers round the card as it settles back. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          s.lifted,
+          { position: 'absolute', left: at.x, top: at.y, width: at.width, height: at.height },
+          { opacity: a, transform: [{ scale }] },
+        ]}
+      />
       <Animated.View
         pointerEvents="none"
         style={[
           s.card,
-          s.lifted,
           { position: 'absolute', left: at.x, top: at.y, width: at.width },
           // From the card's own size, so the copy lies exactly over it at the start and the end.
-          { transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }] },
+          { transform: [{ scale }] },
         ]}
       >
         <CardBody {...card} />
@@ -545,7 +554,7 @@ export const s = StyleSheet.create({
     borderColor: C.line,
     padding: 6,
   },
-  lifted: { elevation: 16 },
+  lifted: { borderRadius: 12, boxShadow: '0 10px 28px rgba(31,29,26,0.28)' },
   pic: { aspectRatio: 4 / 3, borderRadius: 8, overflow: 'hidden', backgroundColor: C.desk },
   picImage: { width: '100%', height: '100%' },
   meta: { paddingHorizontal: 4, paddingTop: 8, paddingBottom: 4, gap: 2 },
