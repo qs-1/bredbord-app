@@ -54,7 +54,8 @@ interface DeskPins {
 }
 
 interface DeskState {
-  selection: { title: string; count: number; ref?: string; sub?: string } | null;
+  /** `rotate`: Rotate would do something to it (absent from desks built before it was sent). */
+  selection: { title: string; count: number; ref?: string; sub?: string; rotate?: boolean } | null;
   task: string;
   wire: boolean;
   color: WireColor;
@@ -322,13 +323,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     const ch = (cw * 3) / 4;
     return { w: cw, h: ch, x: (w - cw) / 2, y: (h - ch) / 2 };
   }, [deskSize]);
+  // Framing is reached from Edit only: once the picture is taken (or framing is called off), back to Edit.
+  const backAfterPicture = useRef(false);
   const takeFramed = (): void => {
+    backAfterPicture.current = true;
     send({ type: 'picture', view: 'current' });
     setFraming(false);
   };
   const resetFramed = (): void => {
+    backAfterPicture.current = true;
     send({ type: 'picture', view: 'top' });
     setFraming(false);
+  };
+  const cancelFraming = (): void => {
+    setFraming(false);
+    navigation.goBack();
   };
 
   const deskSettings = useCallback(() => {
@@ -367,6 +376,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         return;
       case 'loaded':
         if (keep && !saved.current) saved.current = keepExample(m.doc);
+        if (route.params.frame) void startFraming();
         return;
       case 'bump': {
         edited.current = true;
@@ -387,7 +397,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
         void saved.current?.then((to) =>
-          savePicture(to, m.jpeg as string, m.view === 'current').then(() => syncOnline(to)),
+          savePicture(to, m.jpeg as string, m.view === 'current').then(() => {
+            if (backAfterPicture.current) {
+              backAfterPicture.current = false;
+              leaving.current = true;
+              navigation.goBack();
+            }
+            return syncOnline(to);
+          }),
         );
         return;
       case 'toast':
@@ -405,7 +422,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // Back shuts what's open, one thing at a time, and then leaves.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (framing) setFraming(false);
+      if (framing) cancelFraming();
       else if (colours) setColours(false);
       else if (partsOpen) parts.current?.go(0);
       else if (state.task) send({ type: 'cancel' });
@@ -528,10 +545,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <Pressable style={s.viewBtn} onPress={() => send({ type: 'fit' })}>
             <Icon name="fit" color={C.ink} />
           </Pressable>
-          <View style={s.viewLine} />
-          <Pressable style={s.viewBtn} onPress={() => void startFraming()} accessibilityLabel="Set the preview picture">
-            <Icon name="marquee" color={C.ink} />
-          </Pressable>
         </View>
         {framing && (
           <>
@@ -549,7 +562,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               style={[s.hint, { bottom: above, flexWrap: 'wrap', justifyContent: 'flex-end' }]}
             >
               <Text style={[s.hintText, { flexBasis: '100%' }]}>Move the view so the preview shows what you want</Text>
-              <Pressable style={s.hintCancel} onPress={() => setFraming(false)}>
+              <Pressable style={s.hintCancel} onPress={cancelFraming}>
                 <Text style={s.hintCancelText}>Cancel</Text>
               </Pressable>
               {framed && (
@@ -585,16 +598,18 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         )}
         {showCard && (
           <Reanimated.View entering={RISE} exiting={SINK} style={[s.rail, { bottom: above + cardTop }]}>
+            {state.selection?.rotate !== false && (
+              <Pressable
+                style={s.railBtn}
+                onPress={() => send({ type: 'rotate' })}
+                accessibilityLabel="Rotate"
+                android_ripple={{ color: C.press }}
+              >
+                <Icon name="rotate" color={C.ink} />
+              </Pressable>
+            )}
             <Pressable
-              style={s.railBtn}
-              onPress={() => send({ type: 'rotate' })}
-              accessibilityLabel="Rotate"
-              android_ripple={{ color: C.press }}
-            >
-              <Icon name="rotate" color={C.ink} />
-            </Pressable>
-            <Pressable
-              style={[s.railBtn, s.railLine]}
+              style={[s.railBtn, state.selection?.rotate !== false && s.railLine]}
               onPress={() => send({ type: 'duplicate' })}
               accessibilityLabel="Duplicate"
               android_ripple={{ color: C.press }}

@@ -113,7 +113,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
           <Row
             first
             label="Graphics"
-            value={set.graphics === 'high' ? 'High' : 'Low'}
+            right={<Level high={set.graphics === 'high'} />}
             onPress={() => setSetting('graphics', set.graphics === 'high' ? 'low' : 'high')}
           />
           <Row
@@ -224,7 +224,18 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
   );
 }
 
+/** High or Low, tinted a little so the two read apart at a glance. */
+function Level({ high }: { high: boolean }) {
+  return (
+    <View style={[s.level, { backgroundColor: high ? 'rgba(47,168,79,0.13)' : 'rgba(240,122,26,0.14)' }]}>
+      <Text style={[s.levelText, { color: high ? '#1e7a38' : '#a8520f' }]}>{high ? 'High' : 'Low'}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  level: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  levelText: { fontFamily: F.medium, fontSize: 14 },
   screen: { flex: 1, backgroundColor: C.bar },
   top: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   big: { fontFamily: F.medium, fontSize: 28, color: C.ink, marginHorizontal: 20, marginTop: 4, marginBottom: 16 },

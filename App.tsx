@@ -31,7 +31,16 @@ export type Screens = {
    * id online) to look at: kept (as a remix) once it's changed, or at once with `keep`. A `fresh` one
    * is new and empty, and kept once something is put on it.
    */
-  Workbench: { id?: string; name: string; example?: number; remote?: string; keep?: boolean; fresh?: boolean };
+  Workbench: {
+    id?: string;
+    name: string;
+    example?: number;
+    remote?: string;
+    keep?: boolean;
+    fresh?: boolean;
+    /** Opened from Edit to frame the preview picture: frame it, then go back. */
+    frame?: boolean;
+  };
   /**
    * A circuit's page: one of the user's by `id`, a built-in `example`, or a shared one by its `remote`
    * id or a link's `code`.
