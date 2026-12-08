@@ -295,6 +295,16 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // The Probes panel: open or not, the lanes the desk last sent, and how much time they cover.
   const [probesOpen, setProbesOpen] = useState(false);
   const [problemsOpen, setProblemsOpen] = useState(false);
+  /**
+   * The panels that float over the desk (colours, speeds, probes, problems) share the same spot, so one
+   * opening shuts the others, and the parts list, the ⋯ menu and framing shut them all.
+   */
+  const shutPanels = (): void => {
+    setColours(false);
+    setSpeeds(false);
+    setProbesOpen(false);
+    setProblemsOpen(false);
+  };
   const [lanes, setLanes] = useState<Lane[]>([]);
   const [span, setSpan] = useState(1);
   // The Code editor: open or not, the chip's assembly once the desk sends it, and how the last Write went.
@@ -458,6 +468,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     send({ type: 'cancel' });
     send({ type: 'deselect' });
     parts.current?.go(0);
+    shutPanels();
     const info = await getCircuit(await saved.current);
     setFramed(!!info?.pictureCustom);
     setFraming(true);
@@ -674,6 +685,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     send({ type: 'pin', index: null });
   }, [selectionKey, send]);
   useEffect(() => card.current?.go(showCard && hasCard ? 1 : 0), [showCard, hasCard, cardStops, selectionKey]);
+  useEffect(() => {
+    if (partsOpen) shutPanels();
+  }, [partsOpen]);
+  /** The tool bar's other tools work on the desk, so the parts list goes down out of the way. */
+  const lowerParts = (): void => {
+    if (partsOpen) parts.current?.go(0);
+  };
   // Something on the desk picked while the parts list is up: the list goes down so its card can come up.
   useEffect(() => {
     if (state.selection && partsOpen && !state.task) parts.current?.go(0);
@@ -720,6 +738,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               style={s.icon}
               onPress={() => {
                 send({ type: 'cancel' });
+                shutPanels();
                 setMenuOpen(true);
               }}
               accessibilityLabel="More"
@@ -797,7 +816,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             />
           </>
         )}
-        {!!task && (
+        {!!task && !colours && (
           <Reanimated.View entering={RISE} exiting={SINK} style={[s.hint, { bottom: above }]}>
             {placing && (
               <View style={s.hintThumb}>
@@ -821,6 +840,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           !probesOpen &&
           !problemsOpen &&
           !colours &&
+          !speeds &&
           !state.task &&
           !partsOpen &&
           !framing && (
@@ -828,12 +848,23 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               <View pointerEvents="box-none" style={s.pills}>
                 {hasProbes && (
                   <Reanimated.View entering={RISE} exiting={SINK}>
-                    <ProbesPill onPress={() => setProbesOpen(true)} />
+                    <ProbesPill
+                      onPress={() => {
+                        shutPanels();
+                        setProbesOpen(true);
+                      }}
+                    />
                   </Reanimated.View>
                 )}
                 {problems.length > 0 && (
                   <Reanimated.View entering={RISE} exiting={SINK}>
-                    <ProblemsPill count={problems.length} onPress={() => setProblemsOpen(true)} />
+                    <ProblemsPill
+                      count={problems.length}
+                      onPress={() => {
+                        shutPanels();
+                        setProblemsOpen(true);
+                      }}
+                    />
                   </Reanimated.View>
                 )}
               </View>
@@ -860,7 +891,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Reanimated.View>
           </Reanimated.View>
         )}
-        {showCard && !probesOpen && !problemsOpen && (
+        {showCard && !probesOpen && !problemsOpen && !colours && !speeds && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
               {cs.selection?.rotate !== false && (
@@ -959,7 +990,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               </Text>
               <Press
                 style={[s.stripBtn, s.stripLine]}
-                onPress={() => setSpeeds(!speeds)}
+                onPress={() => {
+                  shutPanels();
+                  setSpeeds(!speeds);
+                }}
                 android_ripple={{ color: C.press }}
                 accessibilityLabel={`Speed: ${speedLabel}`}
               >
@@ -1199,8 +1233,23 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       ) : (
         <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
           <Tool icon="chip" label="Parts" on={partsOpen} onPress={() => parts.current?.go(partsOpen ? 0 : 1)} />
-          <Tool icon="wire" label="Wire" on={state.wire} onPress={() => send({ type: 'wire' })} />
-          <Pressable style={s.tool} onPress={() => setColours((v) => !v)}>
+          <Tool
+            icon="wire"
+            label="Wire"
+            on={state.wire}
+            onPress={() => {
+              lowerParts();
+              send({ type: 'wire' });
+            }}
+          />
+          <Pressable
+            style={s.tool}
+            onPress={() => {
+              shutPanels();
+              lowerParts();
+              setColours(!colours);
+            }}
+          >
             <View style={s.toolInner}>
               <View style={[s.toolTint, colours && s.toolOn]} />
               <View style={[s.swatch, { backgroundColor: WIRE[state.color] }]} />
@@ -1211,7 +1260,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             icon="marquee"
             label="Select"
             on={!!state.selecting}
-            onPress={() => send({ type: 'select', on: !state.selecting })}
+            onPress={() => {
+              lowerParts();
+              send({ type: 'select', on: !state.selecting });
+            }}
           />
           <Tool icon="undo" label="Undo" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
           <Tool icon="redo" label="Redo" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
