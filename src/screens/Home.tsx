@@ -680,6 +680,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
+    overflow: 'hidden',
   },
   sheetLabel: {
     fontFamily: F.medium,

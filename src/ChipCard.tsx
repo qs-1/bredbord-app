@@ -251,6 +251,7 @@ const s = StyleSheet.create({
     borderRadius: R.control,
     backgroundColor: C.ink,
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   writeText: { fontFamily: F.medium, fontSize: 14, color: '#fff' },
   result: {
