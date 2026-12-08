@@ -126,6 +126,11 @@ export async function allCircuits(): Promise<CircuitInfo[]> {
   return [...(await all())];
 }
 
+/** The circuit, if the list has been read already. */
+export function circuitNow(id: string): CircuitInfo | null {
+  return cache?.find((c) => c.id === id) ?? null;
+}
+
 export async function getCircuit(id: string): Promise<CircuitInfo | null> {
   return (await all()).find((c) => c.id === id) ?? null;
 }
@@ -202,14 +207,27 @@ export async function duplicateCircuit(id: string): Promise<CircuitInfo | null> 
   return copy;
 }
 
+/** Pictures read or saved since the app started, so one seen once shows at once after. */
+const pictures = new Map<string, string | null>();
+
+/** The picture if it's been read already (null: it has none), or undefined: not read yet. */
+export function pictureNow(id: string): string | null | undefined {
+  return pictures.get(id);
+}
+
 /** `jpeg` is a data URL; `custom` when the person framed it (otherwise it's the automatic one, from above). */
 export async function savePicture(id: string, jpeg: string, custom = false): Promise<void> {
   await AsyncStorage.setItem(pictureKey(id), jpeg);
+  pictures.set(id, jpeg);
   await change(id, () => ({ picture: Date.now(), pictureCustom: custom }));
 }
 
-export function readPicture(id: string): Promise<string | null> {
-  return AsyncStorage.getItem(pictureKey(id));
+export async function readPicture(id: string): Promise<string | null> {
+  const known = pictures.get(id);
+  if (known !== undefined) return known;
+  const read = await AsyncStorage.getItem(pictureKey(id));
+  pictures.set(id, read);
+  return read;
 }
 
 /** Deletes it from the phone; its account copy, if it has one, is deleted by sync.ts (now, or once online). */
@@ -221,6 +239,7 @@ export async function deleteCircuit(id: string): Promise<void> {
 
 async function dropCircuit(id: string): Promise<void> {
   await AsyncStorage.multiRemove([docKey(id), pictureKey(id)]);
+  pictures.delete(id);
   await writeList((await all()).filter((c) => c.id !== id));
 }
 

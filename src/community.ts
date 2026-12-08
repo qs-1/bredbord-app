@@ -110,7 +110,23 @@ export async function feed(opts: {
     .order('created_at', { ascending: false })
     .range(from, from + size - 1);
   if (error) throw error;
-  return (data ?? []) as unknown as RemoteCircuit[];
+  const rows = (data ?? []) as unknown as RemoteCircuit[];
+  for (const r of rows) seen.set(r.id, r);
+  return rows;
+}
+
+/** Shared circuits as last listed, so a circuit's page can show one at once while it checks for news. */
+const seen = new Map<string, RemoteCircuit>();
+
+export function sharedNow(id: string): RemoteCircuit | null {
+  return seen.get(id) ?? null;
+}
+
+/** One shared circuit's details, without its document (which only Play and Remix need, and fetch). */
+export async function getSharedInfo(id: string): Promise<RemoteCircuit | null> {
+  const r = await getOriginal(id);
+  if (r) seen.set(r.id, r);
+  return r;
 }
 
 /** One shared circuit with its document: by id (public, or the user's own), or by a link's code. */

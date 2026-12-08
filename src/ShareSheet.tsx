@@ -5,7 +5,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import { getAccount, useAccount } from './account';
-import { getCircuit, onCircuitsChange, type CircuitInfo, type Visibility } from './circuits';
+import { circuitNow, getCircuit, onCircuitsChange, type CircuitInfo, type Visibility } from './circuits';
 import { setOnline } from './community';
 import { note } from './dialog';
 import { Icon, type IconName } from './Px';
@@ -32,7 +32,7 @@ export function ShareSheet({ id, open, onClose }: { id: string | null; open: boo
 /** Who can open it, ticked; a change is made at once. Then Copy link, once there's one. */
 export function ShareOptions({ id, active = true }: { id: string | null; active?: boolean }) {
   const account = useAccount();
-  const [info, setInfo] = useState<CircuitInfo | null>(null);
+  const [info, setInfo] = useState<CircuitInfo | null>(() => (id ? circuitNow(id) : null));
   const [busy, setBusy] = useState<Visibility | null>(null);
   const [signIn, setSignIn] = useState<Visibility | null>(null);
   const [copied, setCopied] = useState(false);
@@ -41,6 +41,8 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
 
   useEffect(() => {
     if (!active || !id) return;
+    // Opened for another circuit: its own ticks at once, not the last one's.
+    setInfo(circuitNow(id));
     const read = (): void => void getCircuit(id).then(setInfo);
     read();
     return onCircuitsChange(read);

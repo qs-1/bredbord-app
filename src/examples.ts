@@ -23,11 +23,21 @@ export function onExamplesChange(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 
+/** Pictures read or saved since the app started, so one seen once shows at once after. */
+const pictures = new Map<number, string | null>();
+
+/** The picture if it's been read already (null: there isn't one yet), or undefined: not read yet. */
+export function examplePictureNow(i: number): string | null | undefined {
+  return pictures.get(i);
+}
+
 export async function saveExample(i: number, doc: unknown, jpeg: string): Promise<void> {
   await AsyncStorage.multiSet([
     [docKey(i), JSON.stringify(doc)],
     [pictureKey(i), jpeg],
   ]);
+  pictures.set(i, jpeg);
+  partCounts.delete(i);
   listeners.forEach((fn) => fn());
 }
 
@@ -39,10 +49,28 @@ export async function readExampleDoc(i: number): Promise<unknown | null> {
   }
 }
 
-export const readExamplePicture = (i: number): Promise<string | null> => AsyncStorage.getItem(pictureKey(i));
+export async function readExamplePicture(i: number): Promise<string | null> {
+  const known = pictures.get(i);
+  if (known) return known;
+  const read = await AsyncStorage.getItem(pictureKey(i));
+  pictures.set(i, read);
+  return read;
+}
+
+const partCounts = new Map<number, PartCounts>();
+
+/** The example's parts if they've been counted already. */
+export function examplePartsNow(i: number): PartCounts | undefined {
+  return partCounts.get(i);
+}
 
 export async function exampleParts(i: number): Promise<PartCounts> {
-  return partsOf(await readExampleDoc(i));
+  const known = partCounts.get(i);
+  if (known) return known;
+  const doc = await readExampleDoc(i);
+  const counted = partsOf(doc);
+  if (doc) partCounts.set(i, counted);
+  return counted;
 }
 
 /** The examples not made yet. */

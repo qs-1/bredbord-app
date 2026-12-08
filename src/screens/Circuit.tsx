@@ -13,19 +13,28 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { getAccount, useAccount } from '../account';
 import {
+  circuitNow,
   createCircuit,
   duplicateCircuit,
   freeName,
   getCircuit,
   localOf,
   onCircuitsChange,
+  pictureNow,
   readPicture,
   savePicture,
   type CircuitInfo,
 } from '../circuits';
-import { getOriginal, getShared, keepMine, liked, setHidden, setLiked } from '../community';
+import { getOriginal, getShared, getSharedInfo, keepMine, liked, setHidden, setLiked, sharedNow } from '../community';
 import { askReport, confirmDelete, remixAndOpen } from '../menus';
-import { EXAMPLES, exampleParts, readExampleDoc, readExamplePicture } from '../examples';
+import {
+  EXAMPLES,
+  exampleParts,
+  examplePartsNow,
+  examplePictureNow,
+  readExampleDoc,
+  readExamplePicture,
+} from '../examples';
 import { PartPicture } from '../PartPicture';
 import { autoTags, isChip, partTitle, type PartCounts } from '../parts';
 import { Icon, type IconName } from '../Px';
@@ -58,28 +67,63 @@ interface From {
 
 const toast = (text: string): void => note(text);
 
+/**
+ * What can be shown without waiting: an example, one of the user's own once the list has been read, or a
+ * shared circuit as Community last listed it. The page then reads the rest and anything newer.
+ */
+function shownNow(p: Screens['Circuit']): Shown | null {
+  if (p.example !== undefined) {
+    const e = EXAMPLES[p.example];
+    const parts = examplePartsNow(p.example);
+    if (!e || !parts) return null;
+    const picture = examplePictureNow(p.example) ?? null;
+    return {
+      name: e.name,
+      description: e.description,
+      tags: autoTags(parts),
+      parts,
+      picture,
+      info: null,
+      remote: null,
+    };
+  }
+  if (p.id) {
+    const info = circuitNow(p.id);
+    if (!info) return null;
+    return {
+      name: info.name,
+      description: info.description,
+      tags: info.tags ?? autoTags(info.parts),
+      parts: info.parts,
+      picture: pictureNow(info.id) ?? null,
+      info,
+      remote: null,
+    };
+  }
+  const r = p.remote ? sharedNow(p.remote) : null;
+  if (!r) return null;
+  return {
+    name: r.title,
+    description: r.description,
+    tags: r.tags,
+    parts: r.parts,
+    picture: pictureUrl(r.picture_path, r.updated_at),
+    info: null,
+    remote: r,
+  };
+}
+
 export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, 'Circuit'>) {
   const { id, example, remote: remoteId, code } = route.params;
   const insets = useSafeAreaInsets();
   const account = useAccount();
-  const [c, setC] = useState<Shown | null>(null);
+  const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
   const [isLiked, setIsLiked] = useState(false);
-  const [likes, setLikes] = useState(0);
+  const [likes, setLikes] = useState(() => c?.remote?.like_count ?? 0);
   const [more, setMore] = useState(false);
   const [glance] = useState(takeGlance);
-  // The parts' drawings wait till the page has slid in: built all at once, they held the slide up.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const done = (): void => setSettled(true);
-    const late = setTimeout(done, 600);
-    const off = navigation.addListener('transitionEnd', done);
-    return () => {
-      clearTimeout(late);
-      off();
-    };
-  }, [navigation]);
   const [sharing, setSharing] = useState(false);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
 
@@ -120,13 +164,13 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const load = useCallback(async () => {
     if (example !== undefined) {
       const e = EXAMPLES[example];
-      const parts = await exampleParts(example);
+      const parts = examplePartsNow(example) ?? (await exampleParts(example));
       setC({
         name: e.name,
         description: e.description,
         tags: autoTags(parts),
         parts,
-        picture: await readExamplePicture(example),
+        picture: examplePictureNow(example) ?? (await readExamplePicture(example)),
         info: null,
         remote: null,
       });
@@ -137,7 +181,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     const here = !id && remoteId ? await localOf(remoteId) : null;
     const localId = id ?? (here && here.remote?.owner === me ? here.id : undefined);
     if (!localId && (remoteId || code)) {
-      const r = await getShared(remoteId ? { id: remoteId } : { code }).catch(() => null);
+      // By id, the details only: the circuit itself is fetched by Play or Remix when it's wanted.
+      const r = await (remoteId ? getSharedInfo(remoteId) : getShared({ code })).catch(() => null);
       if (!r) return setMissing(true);
       const mineHere = r.owner === me ? await localOf(r.id) : null;
       if (mineHere) return navigation.replace('Circuit', { id: mineHere.id });
@@ -162,7 +207,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       description: info.description,
       tags: info.tags ?? autoTags(info.parts),
       parts: info.parts,
-      picture: await readPicture(info.id),
+      picture: pictureNow(info.id) ?? (await readPicture(info.id)),
       info,
       remote: null,
     });
@@ -384,7 +429,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             <View style={s.parts}>
               {parts.map(([part, count]) => (
                 <View key={part} style={s.part}>
-                  {settled ? <PartPicture id={part} width={64} /> : <View style={s.partPic} />}
+                  <PartPicture id={part} width={64} />
                   <Text style={s.partName} numberOfLines={1}>
                     {partTitle(part)}
                   </Text>
@@ -494,7 +539,6 @@ const s = StyleSheet.create({
     gap: 4,
     overflow: 'hidden',
   },
-  partPic: { width: 64, height: 48 },
   partName: { fontFamily: F.mono, fontSize: 12, color: C.ink2 },
   partCount: { fontFamily: F.regular, fontSize: 12, color: C.ink3 },
   mini: {

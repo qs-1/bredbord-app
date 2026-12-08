@@ -8,7 +8,7 @@ import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
-import { getCircuit, readPicture, updateCircuit, type CircuitInfo } from '../circuits';
+import { circuitNow, getCircuit, pictureNow, readPicture, updateCircuit, type CircuitInfo } from '../circuits';
 import { autoTags } from '../parts';
 import { ShareOptions } from '../ShareSheet';
 import { Icon } from '../Px';
@@ -19,13 +19,14 @@ const same = (a: string[], b: string[]): boolean => a.length === b.length && a.e
 
 export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edit'>) {
   const insets = useSafeAreaInsets();
-  const [info, setInfo] = useState<CircuitInfo | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [tags, setTags] = useState<string[]>([]);
+  // Filled in at once from the list the app already holds; read again below in case it wasn't.
+  const [info, setInfo] = useState<CircuitInfo | null>(() => circuitNow(route.params.id));
+  const [name, setName] = useState(() => info?.name ?? '');
+  const [description, setDescription] = useState(() => info?.description ?? '');
+  const [tags, setTags] = useState<string[]>(() => (info ? (info.tags ?? autoTags(info.parts)) : []));
   const [adding, setAdding] = useState<string | null>(null);
   const tagInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const [picture, setPicture] = useState<string | null>(null);
+  const [picture, setPicture] = useState<string | null>(() => pictureNow(route.params.id) ?? null);
 
   // The picture is read again on coming back from framing it on the desk.
   useEffect(() => {
@@ -42,6 +43,7 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
   useEffect(() => {
     void getCircuit(route.params.id).then((c) => {
       if (!c) return navigation.goBack();
+      if (circuitNow(route.params.id) === c && info === c) return;
       setInfo(c);
       setName(c.name);
       setDescription(c.description);

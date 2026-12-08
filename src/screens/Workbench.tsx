@@ -7,6 +7,7 @@ import {
   Animated,
   BackHandler,
   FlatList,
+  Image,
   Pressable,
   StyleSheet,
   Text,
@@ -17,7 +18,7 @@ import {
 import { Press } from '../Press';
 import Reanimated, { FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { LegacyScrollView } from 'react-native-gesture-handler';
-import { SvgXml } from 'react-native-svg';
+import { TILE_IMAGES } from '../generated/images';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import {
@@ -820,7 +821,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <Reanimated.View entering={RISE} exiting={SINK} style={[s.hint, { bottom: above }]}>
             {placing && (
               <View style={s.hintThumb}>
-                <SvgXml xml={placing.svg} width={40} height={30} />
+                <Image source={TILE_IMAGES[placing.id]} style={{ width: 40, height: 30 }} fadeDuration={0} />
               </View>
             )}
             <View style={s.hintBody}>
@@ -1155,7 +1156,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                       }}
                       android_ripple={{ color: C.press }}
                     >
-                      <SvgXml xml={t.svg} width={56} height={42} />
+                      <Image source={TILE_IMAGES[t.id]} style={{ width: 56, height: 42 }} fadeDuration={0} />
                       <Text style={s.tileName} numberOfLines={1}>
                         {t.name}
                       </Text>
