@@ -2,6 +2,15 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.1.5
+
+- ⋯ menu on the desk: Share, Edit details, Save and open files, settings
+- Bench supply, meter, scope and rail settings
+- Problems
+- Select several
+- Faster circuit pages
+- Fixes
+
 ## 0.1.4
 
 - Pause, Step and speed while the power is on
