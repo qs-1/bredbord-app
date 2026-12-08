@@ -15,6 +15,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Press } from './Press';
 import { floorKey, setFloor } from './floor';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,24 +43,23 @@ export interface CardProps {
 }
 
 export const Card = memo(function Card(p: CardProps) {
+  // Measured from a box that never shrinks: the card is pressed in when the long press fires, and a
+  // lifted copy sized from that would settle back smaller than the card, its edge showing round it.
   const box = useRef<ComponentRef<typeof View>>(null);
   return (
-    <Pressable
-      ref={box}
-      onPress={p.onPress}
-      onLongPress={
-        p.onLongPress &&
-        (() => box.current?.measureInWindow((x, y, width, height) => p.onLongPress?.({ x, y, width, height })))
-      }
-      delayLongPress={350}
-      style={({ pressed }) => [
-        s.card,
-        p.width ? { width: p.width } : { flex: 1 },
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}
-    >
-      <CardBody {...p} />
-    </Pressable>
+    <View ref={box} style={p.width ? { width: p.width } : { flex: 1 }}>
+      <Pressable
+        onPress={p.onPress}
+        onLongPress={
+          p.onLongPress &&
+          (() => box.current?.measureInWindow((x, y, width, height) => p.onLongPress?.({ x, y, width, height })))
+        }
+        delayLongPress={350}
+        style={({ pressed }) => [s.card, { flexGrow: 1 }, pressed && { transform: [{ scale: 0.98 }] }]}
+      >
+        <CardBody {...p} />
+      </Pressable>
+    </View>
   );
 });
 
@@ -144,7 +144,7 @@ export function FilterRow({
 }) {
   return (
     <View style={s.filters}>
-      <Pressable style={[s.chip, s.filterBtn]} onPress={onFilter} android_ripple={{ color: C.press }}>
+      <Press style={[s.chip, s.filterBtn]} onPress={onFilter} android_ripple={{ color: C.press }}>
         <Icon name="sliders" color={C.ink} />
         <Text style={[s.chipText, { color: C.ink, fontFamily: F.medium }]}>Filter</Text>
         {count > 0 && (
@@ -152,7 +152,7 @@ export function FilterRow({
             <Text style={s.badgeText}>{count}</Text>
           </View>
         )}
-      </Pressable>
+      </Press>
       <LegacyScrollView
         ref={scrollRef}
         horizontal
@@ -403,7 +403,7 @@ function Lift({
         pointerEvents="none"
         style={[
           s.card,
-          { position: 'absolute', left: at.x, top: at.y, width: at.width },
+          { position: 'absolute', left: at.x, top: at.y, width: at.width, minHeight: at.height },
           // From the card's own size, so the copy lies exactly over it at the start and the end.
           { transform: [{ scale }] },
         ]}
@@ -425,7 +425,7 @@ function Lift({
         ]}
       >
         {items.map((it, i) => (
-          <Pressable
+          <Press
             key={it.label}
             style={[s.menuRow, i > 0 && s.rowLine]}
             android_ripple={{ color: C.press }}
@@ -436,7 +436,7 @@ function Lift({
           >
             <Text style={[s.menuText, it.bad && { color: C.bad }]}>{it.label}</Text>
             <Icon name={it.icon} color={it.bad ? C.bad : C.ink2} />
-          </Pressable>
+          </Press>
         ))}
       </Animated.View>
     </View>
@@ -484,7 +484,7 @@ export function Row({
   onPress?: () => void;
 }) {
   return (
-    <Pressable
+    <Press
       style={[s.row, !first && s.rowLine, bad && { justifyContent: 'center' }]}
       onPress={onPress}
       disabled={!onPress}
@@ -498,7 +498,7 @@ export function Row({
       {!!value && <Text style={s.rowValue}>{value}</Text>}
       {right}
       {chevron && <Icon name="chevr" color={C.ink3} />}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -521,7 +521,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <Pressable
+    <Press
       style={[s.btn, main && s.btnMain, !label && { width: 48, flex: 0 }, style]}
       onPress={onPress}
       android_ripple={{ color: main ? '#3a3733' : C.press }}
@@ -529,7 +529,7 @@ export function Button({
     >
       {icon && <Icon name={icon} color={main ? '#fff' : C.ink} />}
       {!!label && <Text style={[s.btnText, main && { color: '#fff' }]}>{label}</Text>}
-    </Pressable>
+    </Press>
   );
 }
 

@@ -1,7 +1,8 @@
 // A number in the part card (a bench supply's voltage, a scope's trigger level): − and + step it, and
 // the number itself can be typed. It's sent when a step is tapped or typing ends.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from './Press';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
 
@@ -39,7 +40,7 @@ export function Stepper({ spec, onChange }: { spec: StepperSpec; onChange: (valu
   };
   return (
     <View style={s.row}>
-      <Pressable
+      <Press
         style={s.step}
         onPress={() => by(-1)}
         disabled={spec.value <= spec.min}
@@ -47,7 +48,7 @@ export function Stepper({ spec, onChange }: { spec: StepperSpec; onChange: (valu
         android_ripple={{ color: C.press }}
       >
         <Icon name="minus" color={spec.value <= spec.min ? C.line2 : C.ink} />
-      </Pressable>
+      </Press>
       <View style={s.field}>
         <TextInput
           style={s.input}
@@ -62,7 +63,7 @@ export function Stepper({ spec, onChange }: { spec: StepperSpec; onChange: (valu
         />
         <Text style={s.unit}>{spec.unit}</Text>
       </View>
-      <Pressable
+      <Press
         style={s.step}
         onPress={() => by(1)}
         disabled={spec.value >= spec.max}
@@ -70,11 +71,11 @@ export function Stepper({ spec, onChange }: { spec: StepperSpec; onChange: (valu
         android_ripple={{ color: C.press }}
       >
         <Icon name="plus" color={spec.value >= spec.max ? C.line2 : C.ink} />
-      </Pressable>
+      </Press>
       {!!spec.reset && (
-        <Pressable style={s.reset} onPress={() => onChange('reset')} android_ripple={{ color: C.press }}>
+        <Press style={s.reset} onPress={() => onChange('reset')} android_ripple={{ color: C.press }}>
           <Text style={s.resetText}>{spec.reset}</Text>
-        </Pressable>
+        </Press>
       )}
     </View>
   );

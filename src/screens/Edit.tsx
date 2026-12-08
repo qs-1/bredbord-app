@@ -1,6 +1,7 @@
-// Edit one of the user's circuits: its preview picture, title, description and tags (who can open it is
-// Share). Comes up from the bottom like a sheet; Save at the top right, Cancel asks first if something
-// changed. The picture isn't part of Save: framing it opens the desk, and it's kept as soon as it's taken.
+// Edit one of the user's circuits: its preview picture, title, description, tags and who can open it.
+// Comes up from the bottom like a sheet; Save at the top right, Cancel asks first if something changed.
+// The picture and who can open it aren't part of Save: framing the picture opens the desk and it's kept
+// as soon as it's taken, and who can open it changes when it's picked, as in Share.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { alert } from '../dialog';
 import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -9,6 +10,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { getCircuit, readPicture, updateCircuit, type CircuitInfo } from '../circuits';
 import { autoTags } from '../parts';
+import { ShareOptions } from '../ShareSheet';
 import { Icon } from '../Px';
 import { C, F, R } from '../theme';
 import { Chip, SheetHead } from '../ui';
@@ -146,6 +148,10 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
             />
           )}
         </View>
+
+        <View style={s.share}>
+          <ShareOptions id={route.params.id} />
+        </View>
       </ScrollView>
     </View>
   );
@@ -186,6 +192,7 @@ const s = StyleSheet.create({
     borderTopColor: C.line,
   },
   previewText: { fontFamily: F.medium, fontSize: 15, color: C.ink },
+  share: { marginTop: 24 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16 },
   addTag: {
     height: 32,

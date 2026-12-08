@@ -3,6 +3,7 @@
 // name in its colour and what it reads now. How long a stretch is picked along the top.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from './Press';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
@@ -117,10 +118,10 @@ export function ProbesPanel({
 /** The button that opens the panel, shown once there's a probe on the desk. */
 export function ProbesPill({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable style={s.pill} onPress={onPress} android_ripple={{ color: C.press }}>
+    <Press style={s.pill} onPress={onPress} android_ripple={{ color: C.press }}>
       <Icon name="trace" color={C.ink} />
       <Text style={s.pillText}>Probes</Text>
-    </Pressable>
+    </Press>
   );
 }
 

@@ -14,6 +14,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Press } from '../Press';
 import Reanimated, {
   FadeInDown,
   FadeOutDown,
@@ -629,14 +630,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             >
               <Icon name="share" color={C.ink} />
             </Pressable>
-            <Pressable
+            <Press
               style={[s.power, state.on && { backgroundColor: C.ink, borderColor: C.ink }]}
               onPress={() => send({ type: 'power' })}
               android_ripple={{ color: C.press }}
             >
               <Icon name="power" color={state.on ? '#fff' : C.ink} />
               <Text style={[s.powerText, state.on && { color: '#fff' }]}>{state.on ? 'Power off' : 'Power on'}</Text>
-            </Pressable>
+            </Press>
           </>
         )}
       </View>
@@ -766,31 +767,31 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
               {state.selection?.rotate !== false && (
-                <Pressable
+                <Press
                   style={s.railBtn}
                   onPress={() => send({ type: 'rotate' })}
                   accessibilityLabel="Rotate"
                   android_ripple={{ color: C.press }}
                 >
                   <Icon name="rotate" color={C.ink} />
-                </Pressable>
+                </Press>
               )}
-              <Pressable
+              <Press
                 style={[s.railBtn, state.selection?.rotate !== false && s.railLine]}
                 onPress={() => send({ type: 'duplicate' })}
                 accessibilityLabel="Duplicate"
                 android_ripple={{ color: C.press }}
               >
                 <Icon name="duplicate" color={C.ink} />
-              </Pressable>
-              <Pressable
+              </Press>
+              <Press
                 style={[s.railBtn, s.railLine]}
                 onPress={() => send({ type: 'delete' })}
                 accessibilityLabel="Delete"
                 android_ripple={{ color: C.press }}
               >
                 <Icon name="trash" color={C.bad} />
-              </Pressable>
+              </Press>
             </Reanimated.View>
           </Reanimated.View>
         )}
@@ -811,14 +812,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   </Pressable>
                 ))}
               </View>
-              <Pressable
+              <Press
                 style={s.hideWires}
                 onPress={() => setSetting('hideWires', !settings.hideWires)}
                 android_ripple={{ color: C.press }}
               >
                 <Text style={s.hideWiresText}>Hide wires</Text>
                 <Tick on={settings.hideWires} />
-              </Pressable>
+              </Press>
             </Reanimated.View>
           </Reanimated.View>
         )}
@@ -827,7 +828,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             {speeds && (
               <Reanimated.View entering={RISE} exiting={SINK} style={s.speeds}>
                 {SPEEDS.map((x, i) => (
-                  <Pressable
+                  <Press
                     key={x.scale}
                     style={[s.speedRow, i > 0 && s.speedLine]}
                     android_ripple={{ color: C.press }}
@@ -838,16 +839,16 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   >
                     <Text style={s.stripText}>{x.label}</Text>
                     {(state.scale ?? 1) === x.scale && <Icon name="check" color={C.ink} />}
-                  </Pressable>
+                  </Press>
                 ))}
               </Reanimated.View>
             )}
             <Reanimated.View entering={RISE} exiting={SINK} style={s.strip}>
-              <Pressable style={s.stripBtn} onPress={() => send({ type: 'pause' })} android_ripple={{ color: C.press }}>
+              <Press style={s.stripBtn} onPress={() => send({ type: 'pause' })} android_ripple={{ color: C.press }}>
                 <Icon name={state.paused ? 'play' : 'pause'} color={C.ink} />
                 <Text style={s.stripText}>{state.paused ? 'Carry on' : 'Pause'}</Text>
-              </Pressable>
-              <Pressable
+              </Press>
+              <Press
                 style={[s.stripBtn, s.stripLine]}
                 disabled={!state.paused}
                 onPress={() => send({ type: 'step' })}
@@ -855,11 +856,11 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               >
                 <Icon name="step" color={state.paused ? C.ink : C.ink3} />
                 <Text style={[s.stripText, !state.paused && { color: C.ink3 }]}>Step</Text>
-              </Pressable>
+              </Press>
               <Text style={[s.clock, state.behind && s.clockBehind]} numberOfLines={1}>
                 {clock}
               </Text>
-              <Pressable
+              <Press
                 style={[s.stripBtn, s.stripLine]}
                 onPress={() => setSpeeds(!speeds)}
                 android_ripple={{ color: C.press }}
@@ -869,7 +870,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   {speedLabel}
                 </Text>
                 <Icon name="chev" color={C.ink2} />
-              </Pressable>
+              </Press>
             </Reanimated.View>
           </Reanimated.View>
         )}
@@ -1013,7 +1014,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               <View style={s.tileRow}>
                 {Array.from({ length: columns }, (_, i) => item.tiles[i]).map((t, i) =>
                   t ? (
-                    <Pressable
+                    <Press
                       key={t.id}
                       style={s.tile}
                       onPress={() => {
@@ -1030,7 +1031,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                       <Text style={s.tileSub} numberOfLines={1}>
                         {t.sub}
                       </Text>
-                    </Pressable>
+                    </Press>
                   ) : (
                     <View key={i} style={[s.tile, { borderColor: 'transparent' }]} />
                   ),
@@ -1071,13 +1072,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             Move the view until the picture shows what you want
           </Text>
           {framed && (
-            <Pressable style={s.frameBtn} onPress={resetFramed} android_ripple={{ color: C.press }}>
+            <Press style={s.frameBtn} onPress={resetFramed} android_ripple={{ color: C.press }}>
               <Text style={s.frameBtnText}>Reset</Text>
-            </Pressable>
+            </Press>
           )}
-          <Pressable style={[s.frameBtn, s.frameUse]} onPress={takeFramed} android_ripple={{ color: C.press }}>
+          <Press style={[s.frameBtn, s.frameUse]} onPress={takeFramed} android_ripple={{ color: C.press }}>
             <Text style={[s.frameBtnText, { color: '#fff' }]}>Use this view</Text>
-          </Pressable>
+          </Press>
         </View>
       ) : (
         <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>

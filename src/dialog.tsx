@@ -2,6 +2,7 @@
 // system toast. `ask` and `note` can be called from anywhere; DialogHost (once, at the root) shows them.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from './Press';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { floor, onFloor } from './floor';
 import { Overlay } from './overlay';
@@ -100,7 +101,7 @@ function QuestionBox({ q }: { q: Question }) {
             {!!q.message && <Text style={s.message}>{q.message}</Text>}
             <View style={[s.choices, side && { flexDirection: 'row' }]}>
               {ordered.map((c) => (
-                <Pressable
+                <Press
                   key={c.label}
                   style={[s.choice, side && { flex: 1 }, c.kind === 'main' && s.main, c.kind === 'bad' && s.bad]}
                   android_ripple={{ color: c.kind === 'main' || c.kind === 'bad' ? '#3a3733' : C.press }}
@@ -112,7 +113,7 @@ function QuestionBox({ q }: { q: Question }) {
                   >
                     {c.label}
                   </Text>
-                </Pressable>
+                </Press>
               ))}
             </View>
           </Animated.View>

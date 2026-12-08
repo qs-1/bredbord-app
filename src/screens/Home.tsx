@@ -13,6 +13,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Press } from '../Press';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -469,14 +470,14 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
       </View>
       <View style={s.tabs}>
         {TABS.map((t, i) => (
-          <Pressable
+          <Press
             key={t}
             onPress={() => pager.current?.scrollTo({ x: i * width, animated: true })}
             style={s.tab}
             android_ripple={{ color: C.press }}
           >
             <Text style={[s.tabText, tab === i && s.tabOn]}>{t}</Text>
-          </Pressable>
+          </Press>
         ))}
         <Animated.View
           style={[

@@ -1,5 +1,5 @@
-// Share: who can open one of the user's circuits, picked in one place, with Copy link. Opened from the
-// circuit's page, its long-press menu and the desk's top bar.
+// Share: who can open one of the user's circuits, with Copy link. A sheet opened from the circuit's page,
+// its long-press menu and the desk's top bar; the same choices are in Edit.
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
@@ -21,6 +21,16 @@ export const VISIBILITY: Record<Visibility, { label: string; sub: string; icon: 
 };
 
 export function ShareSheet({ id, open, onClose }: { id: string | null; open: boolean; onClose: () => void }) {
+  return (
+    <BottomSheet open={open} onClose={onClose}>
+      <SheetHead left="" onLeft={onClose} title="Share" right="Done" onRight={onClose} />
+      <ShareOptions id={id} active={open} />
+    </BottomSheet>
+  );
+}
+
+/** Who can open it, ticked; a change is made at once. Then Copy link, once there's one. */
+export function ShareOptions({ id, active = true }: { id: string | null; active?: boolean }) {
   const account = useAccount();
   const [info, setInfo] = useState<CircuitInfo | null>(null);
   const [busy, setBusy] = useState<Visibility | null>(null);
@@ -30,11 +40,11 @@ export function ShareSheet({ id, open, onClose }: { id: string | null; open: boo
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   useEffect(() => {
-    if (!open || !id) return;
+    if (!active || !id) return;
     const read = (): void => void getCircuit(id).then(setInfo);
     read();
     return onCircuitsChange(read);
-  }, [open, id]);
+  }, [active, id]);
 
   const pick = async (v: Visibility): Promise<void> => {
     if (!id || !info || busy || v === info.visibility) return;
@@ -61,49 +71,46 @@ export function ShareSheet({ id, open, onClose }: { id: string | null; open: boo
   const shared = !!info && info.visibility !== 'me';
   return (
     <>
-      <BottomSheet open={open} onClose={onClose}>
-        <SheetHead left="" onLeft={onClose} title="Share" right="Done" onRight={onClose} />
-        <Text style={s.label}>Who can open it</Text>
-        <View style={s.rows}>
-          {(Object.keys(VISIBILITY) as Visibility[]).map((v, i) => (
-            <Row
-              key={v}
-              first={i === 0}
-              label={VISIBILITY[v].label}
-              sub={VISIBILITY[v].sub}
-              left={<Icon name={VISIBILITY[v].icon} color={C.ink2} />}
-              right={
-                busy === v ? (
-                  <ActivityIndicator color={C.ink2} />
-                ) : info?.visibility === v ? (
-                  <Icon name="check" color={C.ink} />
-                ) : undefined
-              }
-              onPress={() => void pick(v)}
+      <Text style={s.label}>Who can open it</Text>
+      <View style={s.rows}>
+        {(Object.keys(VISIBILITY) as Visibility[]).map((v, i) => (
+          <Row
+            key={v}
+            first={i === 0}
+            label={VISIBILITY[v].label}
+            sub={VISIBILITY[v].sub}
+            left={<Icon name={VISIBILITY[v].icon} color={C.ink2} />}
+            right={
+              busy === v ? (
+                <ActivityIndicator color={C.ink2} />
+              ) : info?.visibility === v ? (
+                <Icon name="check" color={C.ink} />
+              ) : undefined
+            }
+            onPress={() => void pick(v)}
+          />
+        ))}
+      </View>
+      {/* The same room whether or not there's a link, so the sheet doesn't jump when one is picked. */}
+      <View style={s.slot}>
+        {shared ? (
+          <Animated.View key="copy" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+            <Button
+              label={copied ? 'Link copied' : info.remote ? 'Copy link' : 'Link comes once it’s online'}
+              icon={copied ? 'check' : 'link'}
+              main={!!info.remote}
+              onPress={() => void copy()}
+              style={s.copy}
             />
-          ))}
-        </View>
-        {/* The same room whether or not there's a link, so the sheet doesn't jump when one is picked. */}
-        <View style={s.slot}>
-          {shared ? (
-            <Animated.View key="copy" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
-              <Button
-                label={copied ? 'Link copied' : info.remote ? 'Copy link' : 'Link comes once it’s online'}
-                icon={copied ? 'check' : 'link'}
-                main={!!info.remote}
-                onPress={() => void copy()}
-                style={s.copy}
-              />
-            </Animated.View>
-          ) : (
-            <Animated.Text key="none" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.none}>
-              {account.profile
-                ? 'Pick who can open it to get a link'
-                : 'Sharing needs an account. Your circuits stay yours.'}
-            </Animated.Text>
-          )}
-        </View>
-      </BottomSheet>
+          </Animated.View>
+        ) : (
+          <Animated.Text key="none" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.none}>
+            {account.profile
+              ? 'Pick who can open it to get a link'
+              : 'Sharing needs an account. Your circuits stay yours.'}
+          </Animated.Text>
+        )}
+      </View>
       <SignInSheet
         open={!!signIn}
         title="Sign in to share"

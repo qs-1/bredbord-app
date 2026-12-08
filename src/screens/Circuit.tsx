@@ -3,7 +3,9 @@
 // shared (Remix, Like, Copy link, Report). A remix shows what it was remixed from.
 import { useCallback, useEffect, useState } from 'react';
 import { note } from '../dialog';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Press } from '../Press';
+import { Overlay } from '../overlay';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -65,6 +67,17 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const [isLiked, setIsLiked] = useState(false);
   const [likes, setLikes] = useState(0);
   const [more, setMore] = useState(false);
+  // The parts' drawings wait till the page has slid in: built all at once, they held the slide up.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const done = (): void => setSettled(true);
+    const late = setTimeout(done, 600);
+    const off = navigation.addListener('transitionEnd', done);
+    return () => {
+      clearTimeout(late);
+      off();
+    };
+  }, [navigation]);
   const [sharing, setSharing] = useState(false);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
 
@@ -351,7 +364,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             <View style={s.parts}>
               {parts.map(([part, count]) => (
                 <View key={part} style={s.part}>
-                  <PartPicture id={part} width={64} />
+                  {settled ? <PartPicture id={part} width={64} /> : <View style={s.partPic} />}
                   <Text style={s.partName} numberOfLines={1}>
                     {partTitle(part)}
                   </Text>
@@ -374,7 +387,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         {from && (
           <>
             <Text style={s.sec}>Remixed from</Text>
-            <Pressable
+            <Press
               style={s.mini}
               disabled={!from.open}
               onPress={() => from.open?.()}
@@ -389,30 +402,33 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                 </Text>
                 {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
               </View>
-            </Pressable>
+            </Press>
           </>
         )}
       </ScrollView>
 
-      <Modal visible={more} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMore(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(false)} />
-        <View style={[s.menu, { top: insets.top + 48 }]}>
-          {menu.map((m, i) => (
-            <Pressable
-              key={m.label}
-              style={[s.menuRow, i > 0 && s.menuLine]}
-              android_ripple={{ color: C.press }}
-              onPress={() => {
-                setMore(false);
-                m.run();
-              }}
-            >
-              <Text style={[s.menuText, m.bad && { color: C.bad }]}>{m.label}</Text>
-              <Icon name={m.icon} color={m.bad ? C.bad : C.ink2} />
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
+      {/* Drawn in the app's own layer: a Modal is a window of its own, which turned the status bar's icons white. */}
+      {more && (
+        <Overlay onBack={() => setMore(false)}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(false)} />
+          <View style={[s.menu, { top: insets.top + 48 }]}>
+            {menu.map((m, i) => (
+              <Press
+                key={m.label}
+                style={[s.menuRow, i > 0 && s.menuLine]}
+                android_ripple={{ color: C.press }}
+                onPress={() => {
+                  setMore(false);
+                  m.run();
+                }}
+              >
+                <Text style={[s.menuText, m.bad && { color: C.bad }]}>{m.label}</Text>
+                <Icon name={m.icon} color={m.bad ? C.bad : C.ink2} />
+              </Press>
+            ))}
+          </View>
+        </Overlay>
+      )}
       <ShareSheet id={own?.id ?? null} open={sharing} onClose={() => setSharing(false)} />
       <SignInSheet
         open={!!signIn}
@@ -458,6 +474,7 @@ const s = StyleSheet.create({
     gap: 4,
     overflow: 'hidden',
   },
+  partPic: { width: 64, height: 48 },
   partName: { fontFamily: F.mono, fontSize: 12, color: C.ink2 },
   partCount: { fontFamily: F.regular, fontSize: 12, color: C.ink3 },
   mini: {

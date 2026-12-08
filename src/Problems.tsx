@@ -2,6 +2,7 @@
 // button lists it: a pill on the desk saying how many, and a panel listing them. Tapping one selects
 // what it's about.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from './Press';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
 
@@ -13,10 +14,10 @@ export interface Problem {
 
 export function ProblemsPill({ count, onPress }: { count: number; onPress: () => void }) {
   return (
-    <Pressable style={s.pill} onPress={onPress} android_ripple={{ color: C.press }}>
+    <Press style={s.pill} onPress={onPress} android_ripple={{ color: C.press }}>
       <Icon name="warn" color={C.bad} />
       <Text style={s.pillText}>{count === 1 ? '1 problem' : `${count} problems`}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
@@ -38,7 +39,7 @@ export function ProblemsPanel({
         </Pressable>
       </View>
       {problems.slice(0, 6).map((p, i) => (
-        <Pressable
+        <Press
           key={`${i}${p.text}`}
           style={[s.row, i > 0 && s.rowLine]}
           onPress={() => onPick(i)}
@@ -49,7 +50,7 @@ export function ProblemsPanel({
           <Text style={s.owner} numberOfLines={1}>
             {p.owner}
           </Text>
-        </Pressable>
+        </Press>
       ))}
       {problems.length > 6 && <Text style={s.more}>And {problems.length - 6} more</Text>}
     </View>
