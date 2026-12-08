@@ -14,11 +14,30 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Reanimated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import Reanimated, {
+  FadeInDown,
+  FadeOutDown,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import {
+  CodeEditor,
+  CodeRow,
+  CPU_HEIGHT,
+  CpuSection,
+  MemorySection,
+  memoryHeight,
+  type DeskCpu,
+  type DeskMemory,
+} from '../ChipCard';
+import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
+import { Slider } from '../Slider';
+import { TEST_BUILD } from '../test-build';
 import { useAssets } from 'expo-asset';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -30,11 +49,11 @@ import { syncOnline } from '../sync';
 import { EXAMPLES } from '../examples';
 import { CATALOGUE, SECTIONS, type Tile } from '../generated/catalogue';
 import { Icon, type IconName } from '../Px';
-import { getSettings, useSettings } from '../settings';
+import { getSettings, setSetting, useSettings } from '../settings';
 import { Sheet, type SheetHandle } from '../Sheet';
 import { C, F, R, WIRE, type WireColor } from '../theme';
 import { ShareSheet } from '../ShareSheet';
-import { BottomSheet, Chip, EASE, SheetHead } from '../ui';
+import { BottomSheet, Chip, EASE, SheetHead, Tick } from '../ui';
 
 /** A setting of the selected part, to choose from (the desk's `options`, src/embed-options.ts in the main project). */
 interface DeskOption {
@@ -53,7 +72,8 @@ interface DeskPins {
 }
 
 interface DeskState {
-  selection: { title: string; count: number; ref?: string; sub?: string } | null;
+  /** `rotate`: Rotate would do something to it (absent from desks built before it was sent). */
+  selection: { title: string; count: number; ref?: string; sub?: string; rotate?: boolean } | null;
   task: string;
   wire: boolean;
   color: WireColor;
@@ -61,6 +81,19 @@ interface DeskState {
   canUndo: boolean;
   canRedo: boolean;
   top: boolean;
+  /** Paused while on; how fast circuit time is asked to run (1 is real time); and whether it can't keep up. */
+  paused?: boolean;
+  scale?: number;
+  behind?: boolean;
+  /** A live line about the one selected part, and a selected pot's knob (0–1000, else null). */
+  reading?: string;
+  knob?: number | null;
+  /** How many probes are on the desk. */
+  probes?: number;
+  /** The one selected memory chip's bytes, a 6502's registers, and whether Code writes into it. */
+  memory?: DeskMemory | null;
+  cpu?: DeskCpu | null;
+  code?: boolean;
   /** Settings of the one selected part; absent from desks built before they were sent. */
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
@@ -187,6 +220,16 @@ function PinDiagram({ pins, lit, onPin }: { pins: DeskPins; lit: number | null; 
   );
 }
 
+/** The speeds circuit time can run at, as the website's speed menu has them. */
+const SPEEDS = [
+  { scale: 1, label: 'Real time' },
+  { scale: 0.25, label: 'Quarter speed' },
+  { scale: 0.1, label: 'Tenth speed' },
+  { scale: 0.01, label: 'Hundredth speed' },
+  { scale: 0.001, label: 'Thousandth speed' },
+] as const;
+const STRIP_HEIGHT = 46;
+
 export function Workbench({ navigation, route }: NativeStackScreenProps<Screens, 'Workbench'>) {
   const { id, name, example, remote, keep, fresh } = route.params;
   // Its name, which can be changed from here: tapping the title.
@@ -211,6 +254,17 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // The part picked from the parts sheet that's waiting to be put down, shown in the hint bar (a phone has no hover).
   const [placing, setPlacing] = useState<Tile | null>(null);
   const [colours, setColours] = useState(false);
+  // Circuit time while it's on, and the speed list over the strip's speed button.
+  const [clock, setClock] = useState('0.000 s');
+  const [speeds, setSpeeds] = useState(false);
+  // The Probes panel: open or not, the lanes the desk last sent, and how much time they cover.
+  const [probesOpen, setProbesOpen] = useState(false);
+  const [lanes, setLanes] = useState<Lane[]>([]);
+  const [span, setSpan] = useState(1);
+  // The Code editor: open or not, the chip's assembly once the desk sends it, and how the last Write went.
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeSource, setCodeSource] = useState<string | null>(null);
+  const [codeResult, setCodeResult] = useState<{ ok: boolean; text: string; line?: number } | null>(null);
   // Framing the circuit's picture: the person moves the desk's view, and the picture keeps the 4:3 frame drawn over it.
   const [framing, setFraming] = useState(false);
   const [framed, setFramed] = useState(false);
@@ -321,18 +375,32 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     const ch = (cw * 3) / 4;
     return { w: cw, h: ch, x: (w - cw) / 2, y: (h - ch) / 2 };
   }, [deskSize]);
+  // Framing is reached from Edit only: once the picture is taken (or framing is called off), back to Edit.
+  const backAfterPicture = useRef(false);
   const takeFramed = (): void => {
+    backAfterPicture.current = true;
     send({ type: 'picture', view: 'current' });
     setFraming(false);
   };
   const resetFramed = (): void => {
+    backAfterPicture.current = true;
     send({ type: 'picture', view: 'top' });
     setFraming(false);
+  };
+  const cancelFraming = (): void => {
+    setFraming(false);
+    navigation.goBack();
   };
 
   const deskSettings = useCallback(() => {
     const now = getSettings();
-    send({ type: 'settings', graphics: now.graphics, magnifier: now.magnifier, pinNames: !now.hidePinNames });
+    send({
+      type: 'settings',
+      graphics: now.graphics,
+      magnifier: now.magnifier,
+      pinNames: !now.hidePinNames,
+      hideWires: now.hideWires,
+    });
   }, [send]);
   useEffect(deskSettings, [settings, deskSettings]);
 
@@ -366,6 +434,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         return;
       case 'loaded':
         if (keep && !saved.current) saved.current = keepExample(m.doc);
+        if (route.params.frame) void startFraming();
         return;
       case 'bump': {
         edited.current = true;
@@ -380,13 +449,32 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         else saved.current = keepExample(doc);
         return;
       }
+      case 'code':
+        setCodeSource(m.source as string);
+        return;
+      case 'written':
+        setCodeResult(m as unknown as { ok: boolean; text: string; line?: number });
+        return;
+      case 'traces':
+        setLanes(m.lanes as Lane[]);
+        return;
+      case 'clock':
+        setClock(m.text as string);
+        return;
       case 'state':
         setState(m as unknown as DeskState);
         return;
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
         void saved.current?.then((to) =>
-          savePicture(to, m.jpeg as string, m.view === 'current').then(() => syncOnline(to)),
+          savePicture(to, m.jpeg as string, m.view === 'current').then(() => {
+            if (backAfterPicture.current) {
+              backAfterPicture.current = false;
+              leaving.current = true;
+              navigation.goBack();
+            }
+            return syncOnline(to);
+          }),
         );
         return;
       case 'toast':
@@ -400,11 +488,16 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     if (!state.task) setPlacing(null);
   }, [state.task]);
   const showCard = !!state.selection && !state.task && !partsOpen;
+  // Pause, Step and the speed, only while the circuit runs and nothing's being put down.
+  const stripOn = state.on && !state.task && !framing;
+  const speedLabel = SPEEDS.find((x) => x.scale === (state.scale ?? 1))?.label ?? 'Real time';
 
   // Back shuts what's open, one thing at a time, and then leaves.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (framing) setFraming(false);
+      if (framing) cancelFraming();
+      else if (speeds) setSpeeds(false);
+      else if (probesOpen) setProbesOpen(false);
       else if (colours) setColours(false);
       else if (partsOpen) parts.current?.go(0);
       else if (state.task) send({ type: 'cancel' });
@@ -413,7 +506,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       return true;
     });
     return () => sub.remove();
-  }, [framing, colours, partsOpen, state.task, state.selection, send, leave]);
+  }, [framing, speeds, probesOpen, colours, partsOpen, state.task, state.selection, send, leave]);
+
+  // The desk sends traces only while the panel is open.
+  const hasProbes = (state.probes ?? 0) > 0;
+  useEffect(() => {
+    const on = probesOpen && hasProbes;
+    send({ type: 'traces', on, span });
+    if (!hasProbes) setProbesOpen(false);
+  }, [probesOpen, hasProbes, span, send]);
 
   const partStops = useMemo(() => [0, 320, 560] as const, []);
   // What floats over the desk sits above the tool bar.
@@ -422,14 +523,37 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const options = one ? (state.options ?? []) : [];
   const pins = one ? (state.pins ?? null) : null;
   // The card holds only settings and pins: with neither, there's no card, just the buttons on the right.
-  const hasCard = options.length > 0 || !!pins;
+  const knob = one ? (state.knob ?? null) : null;
+  const memory = one ? (state.memory ?? null) : null;
+  const cpu = one ? (state.cpu ?? null) : null;
+  const code = one && !!state.code;
+  const hasCard = options.length > 0 || !!pins || knob !== null || !!memory || !!cpu || code;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = state.selection?.sub;
   const cardStops = useMemo(() => {
-    const base = CARD_HEAD + (sub ? CARD_SUB : 0) + options.length * OPTION_ROW + (pins ? PINS_ROW : 0) + 8;
+    const base =
+      CARD_HEAD +
+      (sub ? CARD_SUB : 0) +
+      (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
+      (pins ? PINS_ROW : 0) +
+      (memory ? memoryHeight(memory) : 0) +
+      (cpu ? CPU_HEIGHT : 0) +
+      (code ? OPTION_ROW : 0) +
+      8;
     return pins ? [0, base, base + Math.min(pinRows * PIN_ROW + 12, 360)] : [0, base];
-  }, [options.length, pins, pinRows, sub]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.length, pins, pinRows, sub, knob !== null, memory && memoryHeight(memory), !!cpu, code]);
   const [cardAt, setCardAt] = useState(0);
+  // How much of the card shows, frame by frame: what sits on top of it rides with it as it moves.
+  const cardShown = useSharedValue(0);
+  const onCard = useAnimatedStyle(() => ({ transform: [{ translateY: -cardShown.value }] }));
+  // While the circuit runs, the running strip sits on the card too, and the rest stands on the strip.
+  const stripLift = useSharedValue(0);
+  const onStrip = useAnimatedStyle(() => ({ transform: [{ translateY: -cardShown.value - stripLift.value }] }));
+  useEffect(() => {
+    stripLift.value = withTiming(stripOn ? STRIP_HEIGHT + 8 : 0, { duration: 220 });
+    if (!stripOn) setSpeeds(false);
+  }, [stripOn, stripLift]);
   const [pinAt, setPinAt] = useState<number | null>(null);
   // A new selection starts with its pins folded and none of them lit.
   const selectionKey = `${state.selection?.title}|${state.selection?.ref}|${state.selection?.count}`;
@@ -438,7 +562,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     send({ type: 'pin', index: null });
   }, [selectionKey, send]);
   useEffect(() => card.current?.go(showCard && hasCard ? 1 : 0), [showCard, hasCard, cardStops, selectionKey]);
-  const cardTop = showCard && hasCard ? (cardStops[cardAt] ?? cardStops[1]) : 0;
   const tapPin = (i: number): void => {
     const next = pinAt === i ? null : i;
     setPinAt(next);
@@ -490,6 +613,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <WebView<object>
             ref={web}
             source={{ uri }}
+            webviewDebuggingEnabled={TEST_BUILD}
             originWhitelist={['*']}
             allowFileAccess
             allowFileAccessFromFileURLs
@@ -526,10 +650,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <Pressable style={s.viewBtn} onPress={() => send({ type: 'fit' })}>
             <Icon name="fit" color={C.ink} />
           </Pressable>
-          <View style={s.viewLine} />
-          <Pressable style={s.viewBtn} onPress={() => void startFraming()} accessibilityLabel="Set the preview picture">
-            <Icon name="marquee" color={C.ink} />
-          </Pressable>
         </View>
         {framing && (
           <>
@@ -547,7 +667,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               style={[s.hint, { bottom: above, flexWrap: 'wrap', justifyContent: 'flex-end' }]}
             >
               <Text style={[s.hintText, { flexBasis: '100%' }]}>Move the view so the preview shows what you want</Text>
-              <Pressable style={s.hintCancel} onPress={() => setFraming(false)}>
+              <Pressable style={s.hintCancel} onPress={cancelFraming}>
                 <Text style={s.hintCancelText}>Cancel</Text>
               </Pressable>
               {framed && (
@@ -581,54 +701,136 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Pressable>
           </Reanimated.View>
         )}
-        {showCard && (
-          <Reanimated.View entering={RISE} exiting={SINK} style={[s.rail, { bottom: above + cardTop }]}>
-            <Pressable
-              style={s.railBtn}
-              onPress={() => send({ type: 'rotate' })}
-              accessibilityLabel="Rotate"
-              android_ripple={{ color: C.press }}
-            >
-              <Icon name="rotate" color={C.ink} />
-            </Pressable>
-            <Pressable
-              style={[s.railBtn, s.railLine]}
-              onPress={() => send({ type: 'duplicate' })}
-              accessibilityLabel="Duplicate"
-              android_ripple={{ color: C.press }}
-            >
-              <Icon name="duplicate" color={C.ink} />
-            </Pressable>
-            <Pressable
-              style={[s.railBtn, s.railLine]}
-              onPress={() => send({ type: 'delete' })}
-              accessibilityLabel="Delete"
-              android_ripple={{ color: C.press }}
-            >
-              <Icon name="trash" color={C.bad} />
-            </Pressable>
+        {hasProbes && !probesOpen && !colours && !state.task && !partsOpen && !framing && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK}>
+              <ProbesPill onPress={() => setProbesOpen(true)} />
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+        {probesOpen && hasProbes && !state.task && !framing && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK}>
+              <ProbesPanel lanes={lanes} span={span} onSpan={setSpan} onClose={() => setProbesOpen(false)} />
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+        {showCard && !probesOpen && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
+              {state.selection?.rotate !== false && (
+                <Pressable
+                  style={s.railBtn}
+                  onPress={() => send({ type: 'rotate' })}
+                  accessibilityLabel="Rotate"
+                  android_ripple={{ color: C.press }}
+                >
+                  <Icon name="rotate" color={C.ink} />
+                </Pressable>
+              )}
+              <Pressable
+                style={[s.railBtn, state.selection?.rotate !== false && s.railLine]}
+                onPress={() => send({ type: 'duplicate' })}
+                accessibilityLabel="Duplicate"
+                android_ripple={{ color: C.press }}
+              >
+                <Icon name="duplicate" color={C.ink} />
+              </Pressable>
+              <Pressable
+                style={[s.railBtn, s.railLine]}
+                onPress={() => send({ type: 'delete' })}
+                accessibilityLabel="Delete"
+                android_ripple={{ color: C.press }}
+              >
+                <Icon name="trash" color={C.bad} />
+              </Pressable>
+            </Reanimated.View>
           </Reanimated.View>
         )}
         {colours && (
-          <Reanimated.View entering={RISE} exiting={SINK} style={[s.colours, { bottom: above + cardTop }]}>
-            {(Object.keys(WIRE) as WireColor[]).map((c) => (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK} style={s.colours}>
+              <View style={s.swatches}>
+                {(Object.keys(WIRE) as WireColor[]).map((c) => (
+                  <Pressable
+                    key={c}
+                    style={[s.swatchBox, state.color === c && { borderColor: C.ink }]}
+                    onPress={() => {
+                      send({ type: 'color', color: c });
+                      setColours(false);
+                    }}
+                  >
+                    <View style={[s.swatch, { backgroundColor: WIRE[c] }]} />
+                  </Pressable>
+                ))}
+              </View>
               <Pressable
-                key={c}
-                style={[s.swatchBox, state.color === c && { borderColor: C.ink }]}
-                onPress={() => {
-                  send({ type: 'color', color: c });
-                  setColours(false);
-                }}
+                style={s.hideWires}
+                onPress={() => setSetting('hideWires', !settings.hideWires)}
+                android_ripple={{ color: C.press }}
               >
-                <View style={[s.swatch, { backgroundColor: WIRE[c] }]} />
+                <Text style={s.hideWiresText}>Hide wires</Text>
+                <Tick on={settings.hideWires} />
               </Pressable>
-            ))}
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+        {stripOn && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onCard]}>
+            {speeds && (
+              <Reanimated.View entering={RISE} exiting={SINK} style={s.speeds}>
+                {SPEEDS.map((x, i) => (
+                  <Pressable
+                    key={x.scale}
+                    style={[s.speedRow, i > 0 && s.speedLine]}
+                    android_ripple={{ color: C.press }}
+                    onPress={() => {
+                      send({ type: 'speed', scale: x.scale });
+                      setSpeeds(false);
+                    }}
+                  >
+                    <Text style={s.stripText}>{x.label}</Text>
+                    {(state.scale ?? 1) === x.scale && <Icon name="check" color={C.ink} />}
+                  </Pressable>
+                ))}
+              </Reanimated.View>
+            )}
+            <Reanimated.View entering={RISE} exiting={SINK} style={s.strip}>
+              <Pressable style={s.stripBtn} onPress={() => send({ type: 'pause' })} android_ripple={{ color: C.press }}>
+                <Icon name={state.paused ? 'play' : 'pause'} color={C.ink} />
+                <Text style={s.stripText}>{state.paused ? 'Carry on' : 'Pause'}</Text>
+              </Pressable>
+              <Pressable
+                style={[s.stripBtn, s.stripLine]}
+                disabled={!state.paused}
+                onPress={() => send({ type: 'step' })}
+                android_ripple={{ color: C.press }}
+              >
+                <Icon name="step" color={state.paused ? C.ink : C.ink3} />
+                <Text style={[s.stripText, !state.paused && { color: C.ink3 }]}>Step</Text>
+              </Pressable>
+              <Text style={[s.clock, state.behind && s.clockBehind]} numberOfLines={1}>
+                {clock}
+              </Text>
+              <Pressable
+                style={[s.stripBtn, s.stripLine]}
+                onPress={() => setSpeeds(!speeds)}
+                android_ripple={{ color: C.press }}
+                accessibilityLabel={`Speed: ${speedLabel}`}
+              >
+                <Text style={s.stripText} numberOfLines={1}>
+                  {speedLabel}
+                </Text>
+                <Icon name="chev" color={C.ink2} />
+              </Pressable>
+            </Reanimated.View>
           </Reanimated.View>
         )}
       </View>
 
       <Sheet
         ref={card}
+        position={cardShown}
         stops={cardStops}
         bottom={TOOLS_HEIGHT + insets.bottom}
         onSettle={(i) => {
@@ -642,12 +844,25 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                 {state.selection?.title ?? ''}
               </Text>
               {!!state.selection?.ref && <Text style={s.cardRef}>{state.selection.ref}</Text>}
+              {!!state.reading && one && (
+                <Text style={s.cardReading} numberOfLines={1}>
+                  {state.reading}
+                </Text>
+              )}
             </View>
             {!!sub && <Text style={s.cardSub}>{sub}</Text>}
           </View>
         }
       >
         <View>
+          {knob !== null && (
+            <View style={s.option}>
+              <Text style={s.optionLabel}>Knob</Text>
+              <View style={{ flex: 1, paddingRight: 16 }}>
+                <Slider value={knob} onChange={(v) => send({ type: 'knob', value: v })} />
+              </View>
+            </View>
+          )}
           {options.map((o) => (
             <View key={o.id} style={s.option}>
               <Text style={s.optionLabel}>{o.label}</Text>
@@ -683,6 +898,24 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               </LegacyScrollView>
             </View>
           ))}
+          {cpu && <CpuSection cpu={cpu} />}
+          {memory && (
+            <MemorySection
+              memory={memory}
+              onFrom={(from) => send({ type: 'memoryFrom', from })}
+              onFill={(preset) => send({ type: 'fill', preset })}
+            />
+          )}
+          {code && (
+            <CodeRow
+              onOpen={() => {
+                setCodeSource(null);
+                setCodeResult(null);
+                setCodeOpen(true);
+                send({ type: 'code' });
+              }}
+            />
+          )}
           {pins && (
             <>
               <Pressable style={s.pinsFold} onPress={() => card.current?.go(cardAt === 2 ? 1 : 2)}>
@@ -743,6 +976,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         />
       </Sheet>
 
+      {codeOpen && (
+        <CodeEditor
+          title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
+          source={codeSource}
+          result={codeResult}
+          onWrite={(source) => send({ type: 'write', source })}
+          onClose={() => setCodeOpen(false)}
+        />
+      )}
       <ShareSheet id={shareId} open={!!shareId} onClose={() => setShareId(null)} />
       <BottomSheet open={renaming} onClose={() => setRenaming(false)}>
         <SheetHead left="Cancel" onLeft={() => setRenaming(false)} title="Name" right="Save" onRight={rename} />
@@ -870,20 +1112,82 @@ const s = StyleSheet.create({
   hintTextSub: { fontSize: 13, color: '#d8d4cc' },
   hintCancel: { height: 36, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 4 },
   hintCancelText: { fontFamily: F.medium, fontSize: 14, color: '#d8d4cc' },
+  // A layer with no height whose bottom edge rides on the card; what's in it stands on that edge.
+  strip: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 0,
+    height: STRIP_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: C.card,
+    borderRadius: R.card,
+    borderWidth: 1,
+    borderColor: C.line2,
+    overflow: 'hidden',
+    elevation: 4,
+  },
+  stripBtn: { height: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  stripLine: { borderLeftWidth: 1, borderLeftColor: C.line },
+  stripText: { fontFamily: F.regular, fontSize: 14, color: C.ink },
+  // Circuit time keeps one width (four digits), so nothing beside it shifts as it counts.
+  clock: {
+    flex: 1,
+    textAlign: 'right',
+    paddingHorizontal: 12,
+    fontFamily: F.mono,
+    fontSize: 14,
+    color: C.ink2,
+    fontVariant: ['tabular-nums'],
+  },
+  clockBehind: { color: '#a8520f' },
+  speeds: {
+    position: 'absolute',
+    right: 12,
+    bottom: STRIP_HEIGHT + 8,
+    width: 200,
+    backgroundColor: C.card,
+    borderRadius: R.card,
+    borderWidth: 1,
+    borderColor: C.line2,
+    overflow: 'hidden',
+    elevation: 8,
+  },
+  speedRow: {
+    height: 46,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  speedLine: { borderTopWidth: 1, borderTopColor: C.line },
+  ride: { position: 'absolute', left: 0, right: 0, height: 0 },
   colours: {
     position: 'absolute',
     left: 12,
     right: 12,
-    bottom: 12,
+    bottom: 0,
     padding: 8,
     borderRadius: R.card,
     borderWidth: 1,
     borderColor: C.line,
     backgroundColor: C.card,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     elevation: 6,
   },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  hideWires: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 10,
+    paddingBottom: 2,
+    paddingHorizontal: 6,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  hideWiresText: { fontFamily: F.regular, fontSize: 15, color: C.ink },
   swatchBox: {
     width: 36,
     height: 36,
@@ -957,6 +1261,14 @@ const s = StyleSheet.create({
   cardTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   cardTitle: { flexShrink: 1, fontFamily: F.medium, fontSize: 16, color: C.ink },
   cardRef: { fontFamily: F.regular, fontSize: 13, color: C.ink3 },
+  cardReading: {
+    marginLeft: 'auto',
+    paddingLeft: 12,
+    fontFamily: F.mono,
+    fontSize: 14,
+    color: C.ink2,
+    fontVariant: ['tabular-nums'],
+  },
   cardSub: { fontFamily: F.regular, fontSize: 13, color: C.ink3, marginTop: 1 },
   // A setting: its name on the left, the choices beside it, scrolling sideways when they don't fit.
   option: {
@@ -971,6 +1283,7 @@ const s = StyleSheet.create({
   rail: {
     position: 'absolute',
     right: 10,
+    bottom: 0,
     backgroundColor: C.card,
     borderRadius: R.card,
     borderWidth: 1,

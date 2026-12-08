@@ -1,4 +1,4 @@
-// What a card's long-press menu offers, wherever the card is: one of the user's own (Play, Copy link,
+// What a card's long-press menu offers, wherever the card is: one of the user's own (Play, Edit, Share,
 // Duplicate, Delete) or one someone shared (Play, Remix, Copy link, Report).
 
 import * as Clipboard from 'expo-clipboard';
@@ -42,6 +42,7 @@ export type OpenShare = (info: CircuitInfo) => void;
 export function mineMenu(info: CircuitInfo, nav: Nav, share: OpenShare): MenuItem[] {
   return [
     { label: 'Play', icon: 'play', onPress: () => nav.navigate('Workbench', { id: info.id, name: info.name }) },
+    { label: 'Edit', icon: 'pencil', onPress: () => nav.navigate('Edit', { id: info.id }) },
     { label: 'Share', icon: 'share', onPress: () => share(info) },
     { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicateCircuit(info.id) },
     { label: 'Delete', icon: 'trash', bad: true, onPress: () => confirmDelete(info) },

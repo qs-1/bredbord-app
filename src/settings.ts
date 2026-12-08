@@ -9,9 +9,18 @@ export interface Settings {
   keepAwake: boolean;
   magnifier: boolean;
   hidePinNames: boolean;
+  /** Wires out of sight on the desk (the Colour panel's tick), as Hide wires on the website. */
+  hideWires: boolean;
 }
 
-const DEFAULTS: Settings = { graphics: 'high', vibrate: true, keepAwake: true, magnifier: true, hidePinNames: false };
+const DEFAULTS: Settings = {
+  graphics: 'high',
+  vibrate: true,
+  keepAwake: true,
+  magnifier: true,
+  hidePinNames: false,
+  hideWires: false,
+};
 const KEY = 'settings';
 
 let current: Settings = DEFAULTS;

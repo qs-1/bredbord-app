@@ -67,7 +67,10 @@ export const Card = memo(function Card(p: CardProps) {
 export function CardBody(p: CardProps) {
   return (
     <>
-      <View style={s.pic}>{p.picture ? <Image source={{ uri: p.picture }} style={s.picImage} /> : null}</View>
+      {/* No fade-in: the long-press menu draws a copy of the card over it, and a copy whose picture fades in flickers. */}
+      <View style={s.pic}>
+        {p.picture ? <Image source={{ uri: p.picture }} style={s.picImage} fadeDuration={0} /> : null}
+      </View>
       <View style={s.meta}>
         <Text style={s.chips} numberOfLines={1}>
           {p.chips.length ? p.chips.join('  ') : ' '}
@@ -392,7 +395,8 @@ function Lift({
           s.card,
           s.lifted,
           { position: 'absolute', left: at.x, top: at.y, width: at.width },
-          { transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.98, 1.04] }) }] },
+          // From the card's own size, so the copy lies exactly over it at the start and the end.
+          { transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [1, 1.04] }) }] },
         ]}
       >
         <CardBody {...card} />

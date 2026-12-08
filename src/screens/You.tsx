@@ -23,6 +23,7 @@ import { setSetting, useSettings } from '../settings';
 import { C, F } from '../theme';
 import { BottomSheet, Button, Group, IconButton, Person, Row, SheetHead, Tick } from '../ui';
 import { SignInSheet } from '../SignIn';
+import { TEST_BUILD, TEST_COMMIT } from '../test-build';
 
 export const LINKS = {
   website: 'https://bredbord.vercel.app/',
@@ -112,7 +113,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
           <Row
             first
             label="Graphics"
-            value={set.graphics === 'high' ? 'High' : 'Low'}
+            right={<Level high={set.graphics === 'high'} />}
             onPress={() => setSetting('graphics', set.graphics === 'high' ? 'low' : 'high')}
           />
           <Row
@@ -140,7 +141,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         <Group label="Bredbord">
           <Row first label="About Bredbord" chevron onPress={() => navigation.navigate('About')} />
           <Row label="Report a problem" chevron onPress={() => void Linking.openURL(LINKS.issues)} />
-          <Row label="Version" value={expo.version} />
+          <Row label="Version" value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version} />
         </Group>
 
         {account.session && (
@@ -223,7 +224,18 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
   );
 }
 
+/** High or Low, tinted a little so the two read apart at a glance. */
+function Level({ high }: { high: boolean }) {
+  return (
+    <View style={[s.level, { backgroundColor: high ? 'rgba(47,168,79,0.13)' : 'rgba(240,122,26,0.14)' }]}>
+      <Text style={[s.levelText, { color: high ? '#1e7a38' : '#a8520f' }]}>{high ? 'High' : 'Low'}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  level: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
+  levelText: { fontFamily: F.medium, fontSize: 14 },
   screen: { flex: 1, backgroundColor: C.bar },
   top: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   big: { fontFamily: F.medium, fontSize: 28, color: C.ink, marginHorizontal: 20, marginTop: 4, marginBottom: 16 },

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { TEST_BUILD } from './test-build';
 import { useAssets } from 'expo-asset';
 import { missingExamples, saveExample } from './examples';
 
@@ -56,6 +57,7 @@ export function ExampleMaker() {
       <WebView<object>
         ref={web}
         source={{ uri }}
+        webviewDebuggingEnabled={TEST_BUILD}
         originWhitelist={['*']}
         allowFileAccess
         allowFileAccessFromFileURLs

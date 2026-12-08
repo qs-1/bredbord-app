@@ -1,12 +1,13 @@
-// Edit one of the user's circuits: title, description and tags (who can open it is Share). Comes up from the
-// bottom like a sheet; Save at the top right, Cancel asks first if something changed.
+// Edit one of the user's circuits: its preview picture, title, description and tags (who can open it is
+// Share). Comes up from the bottom like a sheet; Save at the top right, Cancel asks first if something
+// changed. The picture isn't part of Save: framing it opens the desk, and it's kept as soon as it's taken.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { alert } from '../dialog';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
-import { getCircuit, updateCircuit, type CircuitInfo } from '../circuits';
+import { getCircuit, readPicture, updateCircuit, type CircuitInfo } from '../circuits';
 import { autoTags } from '../parts';
 import { Icon } from '../Px';
 import { C, F, R } from '../theme';
@@ -22,6 +23,19 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
   const [tags, setTags] = useState<string[]>([]);
   const [adding, setAdding] = useState<string | null>(null);
   const tagInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const [picture, setPicture] = useState<string | null>(null);
+
+  // The picture is read again on coming back from framing it on the desk.
+  useEffect(() => {
+    const read = (): void => void readPicture(route.params.id).then(setPicture);
+    read();
+    return navigation.addListener('focus', read);
+  }, [route.params.id, navigation]);
+
+  const frame = (): void => {
+    if (!info) return;
+    navigation.navigate('Workbench', { id: info.id, name: info.name, frame: true });
+  };
 
   useEffect(() => {
     void getCircuit(route.params.id).then((c) => {
@@ -75,6 +89,15 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <SheetHead left="Cancel" onLeft={cancel} title="Edit" right="Save" onRight={() => void save()} />
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+        <Text style={s.label}>Preview</Text>
+        <Pressable style={s.preview} onPress={frame} accessibilityLabel="Change the preview picture">
+          {picture ? <Image source={{ uri: picture }} style={s.previewImage} /> : <View style={s.previewImage} />}
+          <View style={s.previewBar}>
+            <Icon name="marquee" color={C.ink} size={1.5} />
+            <Text style={s.previewText}>Change</Text>
+          </View>
+        </Pressable>
+
         <Text style={s.label}>Title</Text>
         <TextInput style={s.input} value={name} onChangeText={setName} maxLength={60} returnKeyType="done" />
 
@@ -144,6 +167,25 @@ const s = StyleSheet.create({
     color: C.ink,
   },
   area: { minHeight: 100 },
+  preview: {
+    marginHorizontal: 16,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.line2,
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  previewImage: { width: '100%', aspectRatio: 4 / 3, backgroundColor: C.desk },
+  previewBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  previewText: { fontFamily: F.medium, fontSize: 15, color: C.ink },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16 },
   addTag: {
     height: 32,
