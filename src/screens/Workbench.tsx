@@ -19,6 +19,7 @@ import { LegacyScrollView } from 'react-native-gesture-handler';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { TEST_BUILD } from '../test-build';
 import { useAssets } from 'expo-asset';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
@@ -490,6 +491,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <WebView<object>
             ref={web}
             source={{ uri }}
+            webviewDebuggingEnabled={TEST_BUILD}
             originWhitelist={['*']}
             allowFileAccess
             allowFileAccessFromFileURLs

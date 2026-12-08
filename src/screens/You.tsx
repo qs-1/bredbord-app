@@ -23,6 +23,7 @@ import { setSetting, useSettings } from '../settings';
 import { C, F } from '../theme';
 import { BottomSheet, Button, Group, IconButton, Person, Row, SheetHead, Tick } from '../ui';
 import { SignInSheet } from '../SignIn';
+import { TEST_BUILD, TEST_COMMIT } from '../test-build';
 
 export const LINKS = {
   website: 'https://bredbord.vercel.app/',
@@ -140,7 +141,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         <Group label="Bredbord">
           <Row first label="About Bredbord" chevron onPress={() => navigation.navigate('About')} />
           <Row label="Report a problem" chevron onPress={() => void Linking.openURL(LINKS.issues)} />
-          <Row label="Version" value={expo.version} />
+          <Row label="Version" value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version} />
         </Group>
 
         {account.session && (

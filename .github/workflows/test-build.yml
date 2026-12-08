@@ -1,0 +1,61 @@
+# Builds a test APK from dev for trying changes on a phone. Nothing is published: the APK is kept on
+# the run (Actions, then Test build, then the run, then Artifacts) for two weeks, and `gh run download`
+# fetches it. Releases still come only from the Release workflow, from main.
+#
+# A test build differs from a release in two ways: Chrome on a computer can inspect the desk inside
+# it (chrome://inspect, with the phone plugged in), and Settings shows "test" and the commit beside
+# the version. It's signed with the same debug key as releases, so it installs over a release and
+# keeps its circuits and sign-in.
+
+name: Test build
+
+on:
+  push:
+    branches: [dev]
+    paths-ignore: ['**.md', 'docs/**', 'mockups/**']
+  workflow_dispatch:
+
+# A newer push to dev makes an older build still running pointless.
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+
+      - run: npm ci
+
+      - name: Write .env
+        run: |
+          {
+            echo "EXPO_PUBLIC_SUPABASE_URL=${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}"
+            echo "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}"
+            echo "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}"
+            echo "EXPO_PUBLIC_TEST_BUILD=1"
+            echo "EXPO_PUBLIC_TEST_COMMIT=${{ github.sha }}"
+          } > .env
+
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bredbord-test-${{ github.sha }}
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
