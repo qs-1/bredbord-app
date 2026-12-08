@@ -6,6 +6,7 @@ import { note } from '../dialog';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Press } from '../Press';
 import { Overlay } from '../overlay';
+import { takeGlance } from '../glance';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -67,6 +68,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const [isLiked, setIsLiked] = useState(false);
   const [likes, setLikes] = useState(0);
   const [more, setMore] = useState(false);
+  const [glance] = useState(takeGlance);
   // The parts' drawings wait till the page has slid in: built all at once, they held the slide up.
   const [settled, setSettled] = useState(false);
   useEffect(() => {
@@ -188,7 +190,23 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         <Text style={s.note}>This circuit isn’t there any more, or isn’t shared</Text>
       </View>
     );
-  if (!c) return <View style={[s.screen, { paddingTop: insets.top }]} />;
+  // Till the rest is read, the picture and name from the card that was tapped.
+  if (!c)
+    return (
+      <View style={[s.screen, { paddingTop: insets.top }]}>
+        <View style={s.top}>
+          <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
+        </View>
+        {glance && (
+          <View style={{ paddingHorizontal: 16 }}>
+            <View style={s.pic}>
+              {glance.picture && <Image source={{ uri: glance.picture }} style={s.picImage} fadeDuration={0} />}
+            </View>
+            <Text style={s.h2}>{glance.title}</Text>
+          </View>
+        )}
+      </View>
+    );
   const own = c.info;
   const shared = c.remote;
   const mine = !!shared && shared.owner === account.session?.user.id;
@@ -304,7 +322,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         {menu.length > 0 && <IconButton icon="more" label="More" onPress={() => setMore(true)} />}
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-        <View style={s.pic}>{c.picture && <Image source={{ uri: c.picture }} style={s.picImage} />}</View>
+        <View style={s.pic}>
+          {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
+        </View>
         <Text style={s.h2}>{c.name}</Text>
 
         {own ? (

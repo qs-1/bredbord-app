@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { Press } from './Press';
 import { floorKey, setFloor } from './floor';
+import { setGlance } from './glance';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Overlay } from './overlay';
@@ -49,7 +50,10 @@ export const Card = memo(function Card(p: CardProps) {
   return (
     <View ref={box} style={p.width ? { width: p.width } : { flex: 1 }}>
       <Pressable
-        onPress={p.onPress}
+        onPress={() => {
+          setGlance({ title: p.title, picture: p.picture });
+          p.onPress();
+        }}
         onLongPress={
           p.onLongPress &&
           (() => box.current?.measureInWindow((x, y, width, height) => p.onLongPress?.({ x, y, width, height })))
