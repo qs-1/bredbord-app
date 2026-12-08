@@ -25,6 +25,17 @@ import { LegacyScrollView } from 'react-native-gesture-handler';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import {
+  CodeEditor,
+  CodeRow,
+  CPU_HEIGHT,
+  CpuSection,
+  MemorySection,
+  memoryHeight,
+  type DeskCpu,
+  type DeskMemory,
+} from '../ChipCard';
+import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
 import { Slider } from '../Slider';
 import { TEST_BUILD } from '../test-build';
 import { useAssets } from 'expo-asset';
@@ -77,6 +88,12 @@ interface DeskState {
   /** A live line about the one selected part, and a selected pot's knob (0–1000, else null). */
   reading?: string;
   knob?: number | null;
+  /** How many probes are on the desk. */
+  probes?: number;
+  /** The one selected memory chip's bytes, a 6502's registers, and whether Code writes into it. */
+  memory?: DeskMemory | null;
+  cpu?: DeskCpu | null;
+  code?: boolean;
   /** Settings of the one selected part; absent from desks built before they were sent. */
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
@@ -240,6 +257,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // Circuit time while it's on, and the speed list over the strip's speed button.
   const [clock, setClock] = useState('0.000 s');
   const [speeds, setSpeeds] = useState(false);
+  // The Probes panel: open or not, the lanes the desk last sent, and how much time they cover.
+  const [probesOpen, setProbesOpen] = useState(false);
+  const [lanes, setLanes] = useState<Lane[]>([]);
+  const [span, setSpan] = useState(1);
+  // The Code editor: open or not, the chip's assembly once the desk sends it, and how the last Write went.
+  const [codeOpen, setCodeOpen] = useState(false);
+  const [codeSource, setCodeSource] = useState<string | null>(null);
+  const [codeResult, setCodeResult] = useState<{ ok: boolean; text: string; line?: number } | null>(null);
   // Framing the circuit's picture: the person moves the desk's view, and the picture keeps the 4:3 frame drawn over it.
   const [framing, setFraming] = useState(false);
   const [framed, setFramed] = useState(false);
@@ -424,6 +449,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         else saved.current = keepExample(doc);
         return;
       }
+      case 'code':
+        setCodeSource(m.source as string);
+        return;
+      case 'written':
+        setCodeResult(m as unknown as { ok: boolean; text: string; line?: number });
+        return;
+      case 'traces':
+        setLanes(m.lanes as Lane[]);
+        return;
       case 'clock':
         setClock(m.text as string);
         return;
@@ -463,6 +497,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (framing) cancelFraming();
       else if (speeds) setSpeeds(false);
+      else if (probesOpen) setProbesOpen(false);
       else if (colours) setColours(false);
       else if (partsOpen) parts.current?.go(0);
       else if (state.task) send({ type: 'cancel' });
@@ -471,7 +506,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       return true;
     });
     return () => sub.remove();
-  }, [framing, speeds, colours, partsOpen, state.task, state.selection, send, leave]);
+  }, [framing, speeds, probesOpen, colours, partsOpen, state.task, state.selection, send, leave]);
+
+  // The desk sends traces only while the panel is open.
+  const hasProbes = (state.probes ?? 0) > 0;
+  useEffect(() => {
+    const on = probesOpen && hasProbes;
+    send({ type: 'traces', on, span });
+    if (!hasProbes) setProbesOpen(false);
+  }, [probesOpen, hasProbes, span, send]);
 
   const partStops = useMemo(() => [0, 320, 560] as const, []);
   // What floats over the desk sits above the tool bar.
@@ -481,7 +524,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const pins = one ? (state.pins ?? null) : null;
   // The card holds only settings and pins: with neither, there's no card, just the buttons on the right.
   const knob = one ? (state.knob ?? null) : null;
-  const hasCard = options.length > 0 || !!pins || knob !== null;
+  const memory = one ? (state.memory ?? null) : null;
+  const cpu = one ? (state.cpu ?? null) : null;
+  const code = one && !!state.code;
+  const hasCard = options.length > 0 || !!pins || knob !== null || !!memory || !!cpu || code;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = state.selection?.sub;
   const cardStops = useMemo(() => {
@@ -490,9 +536,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       (sub ? CARD_SUB : 0) +
       (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
       (pins ? PINS_ROW : 0) +
+      (memory ? memoryHeight(memory) : 0) +
+      (cpu ? CPU_HEIGHT : 0) +
+      (code ? OPTION_ROW : 0) +
       8;
     return pins ? [0, base, base + Math.min(pinRows * PIN_ROW + 12, 360)] : [0, base];
-  }, [options.length, pins, pinRows, sub, knob !== null]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options.length, pins, pinRows, sub, knob !== null, memory && memoryHeight(memory), !!cpu, code]);
   const [cardAt, setCardAt] = useState(0);
   // How much of the card shows, frame by frame: what sits on top of it rides with it as it moves.
   const cardShown = useSharedValue(0);
@@ -651,7 +701,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Pressable>
           </Reanimated.View>
         )}
-        {showCard && (
+        {hasProbes && !probesOpen && !colours && !state.task && !partsOpen && !framing && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK}>
+              <ProbesPill onPress={() => setProbesOpen(true)} />
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+        {probesOpen && hasProbes && !state.task && !framing && (
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View entering={RISE} exiting={SINK}>
+              <ProbesPanel lanes={lanes} span={span} onSpan={setSpan} onClose={() => setProbesOpen(false)} />
+            </Reanimated.View>
+          </Reanimated.View>
+        )}
+        {showCard && !probesOpen && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
               {state.selection?.rotate !== false && (
@@ -834,6 +898,24 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               </LegacyScrollView>
             </View>
           ))}
+          {cpu && <CpuSection cpu={cpu} />}
+          {memory && (
+            <MemorySection
+              memory={memory}
+              onFrom={(from) => send({ type: 'memoryFrom', from })}
+              onFill={(preset) => send({ type: 'fill', preset })}
+            />
+          )}
+          {code && (
+            <CodeRow
+              onOpen={() => {
+                setCodeSource(null);
+                setCodeResult(null);
+                setCodeOpen(true);
+                send({ type: 'code' });
+              }}
+            />
+          )}
           {pins && (
             <>
               <Pressable style={s.pinsFold} onPress={() => card.current?.go(cardAt === 2 ? 1 : 2)}>
@@ -894,6 +976,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         />
       </Sheet>
 
+      {codeOpen && (
+        <CodeEditor
+          title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
+          source={codeSource}
+          result={codeResult}
+          onWrite={(source) => send({ type: 'write', source })}
+          onClose={() => setCodeOpen(false)}
+        />
+      )}
       <ShareSheet id={shareId} open={!!shareId} onClose={() => setShareId(null)} />
       <BottomSheet open={renaming} onClose={() => setRenaming(false)}>
         <SheetHead left="Cancel" onLeft={() => setRenaming(false)} title="Name" right="Save" onRight={rename} />
