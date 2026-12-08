@@ -6,6 +6,11 @@
 # it (chrome://inspect, with the phone plugged in), and Settings shows "test" and the commit beside
 # the version. It's signed with the same debug key as releases, so it installs over a release and
 # keeps its circuits and sign-in.
+#
+# A dev build (a push whose message says [dev build]) has no code in it: it loads the app's code from
+# Metro on the computer (`npx expo start`, with `adb reverse tcp:8081 tcp:8081` over USB), so changes
+# to the app's screens and the desk show on the phone in seconds. It needs building again only when a
+# native package is added or updated.
 
 name: Test build
 
@@ -22,6 +27,8 @@ concurrency:
 
 jobs:
   android:
+    # A push whose message says [dev build] makes the dev build below instead.
+    if: ${{ !contains(github.event.head_commit.message, '[dev build]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -59,3 +66,32 @@ jobs:
           name: bredbord-test-${{ github.sha }}
           path: android/app/build/outputs/apk/release/app-release.apk
           retention-days: 14
+
+  dev:
+    if: ${{ contains(github.event.head_commit.message, '[dev build]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: Build the dev APK
+        working-directory: android
+        run: ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bredbord-dev-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90
