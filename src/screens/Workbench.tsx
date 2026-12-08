@@ -36,6 +36,8 @@ import {
   type DeskMemory,
 } from '../ChipCard';
 import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
+import { ProblemsPanel, ProblemsPill, type Problem } from '../Problems';
+import { Stepper, type StepperSpec } from '../Stepper';
 import { Slider } from '../Slider';
 import { TEST_BUILD } from '../test-build';
 import { useAssets } from 'expo-asset';
@@ -59,8 +61,12 @@ import { BottomSheet, Chip, EASE, SheetHead, Tick } from '../ui';
 interface DeskOption {
   id: string;
   label: string;
-  /** 'choice' (one of), 'swatch' (one of, as colours), 'toggles' (each on or off: `current` is a bit mask). */
-  look?: 'choice' | 'swatch' | 'toggles';
+  /**
+   * 'choice' (one of), 'swatch' (one of, as colours), 'toggles' (each on or off: `current` is a bit mask),
+   * 'number' (stepped or typed, in `number`), 'buttons' (each choice does something when tapped).
+   */
+  look?: 'choice' | 'swatch' | 'toggles' | 'number' | 'buttons';
+  number?: StepperSpec;
   choices: { value: string; label: string; color?: string }[];
   current: string;
 }
@@ -98,6 +104,10 @@ interface DeskState {
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
   pins?: DeskPins | null;
+  /** What's wrong with the one selected thing while the power's on; everything wrong; Select several on. */
+  warning?: string;
+  problems?: Problem[];
+  selecting?: boolean;
 }
 
 const IDLE: DeskState = {
@@ -132,6 +142,7 @@ const CARD_SUB = 20;
 const OPTION_ROW = 48;
 const PINS_ROW = 44;
 const PIN_ROW = 28;
+const WARN_ROW = 38;
 
 /** How the colours panel and the hint come and go. */
 const RISE = FadeInDown.duration(220);
@@ -259,6 +270,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [speeds, setSpeeds] = useState(false);
   // The Probes panel: open or not, the lanes the desk last sent, and how much time they cover.
   const [probesOpen, setProbesOpen] = useState(false);
+  const [problemsOpen, setProblemsOpen] = useState(false);
   const [lanes, setLanes] = useState<Lane[]>([]);
   const [span, setSpan] = useState(1);
   // The Code editor: open or not, the chip's assembly once the desk sends it, and how the last Write went.
@@ -402,6 +414,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       magnifier: now.magnifier,
       pinNames: !now.hidePinNames,
       hideWires: now.hideWires,
+      snapping: now.snapping,
     });
   }, [send]);
   useEffect(deskSettings, [settings, deskSettings]);
@@ -500,6 +513,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       if (framing) cancelFraming();
       else if (speeds) setSpeeds(false);
       else if (probesOpen) setProbesOpen(false);
+      else if (problemsOpen) setProblemsOpen(false);
       else if (colours) setColours(false);
       else if (partsOpen) parts.current?.go(0);
       else if (state.task) send({ type: 'cancel' });
@@ -508,10 +522,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       return true;
     });
     return () => sub.remove();
-  }, [framing, speeds, probesOpen, colours, partsOpen, state.task, state.selection, send, leave]);
+  }, [framing, speeds, probesOpen, problemsOpen, colours, partsOpen, state.task, state.selection, send, leave]);
 
   // The desk sends traces only while the panel is open.
   const hasProbes = (state.probes ?? 0) > 0;
+  const problems = state.problems ?? [];
+  useEffect(() => {
+    if (!problems.length) setProblemsOpen(false);
+  }, [problems.length]);
   useEffect(() => {
     const on = probesOpen && hasProbes;
     send({ type: 'traces', on, span });
@@ -532,10 +550,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const hasCard = options.length > 0 || !!pins || knob !== null || !!memory || !!cpu || code;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = state.selection?.sub;
+  const warning = one ? (state.warning ?? '') : '';
   const cardStops = useMemo(() => {
     const base =
       CARD_HEAD +
       (sub ? CARD_SUB : 0) +
+      (warning ? WARN_ROW : 0) +
       (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
       (pins ? PINS_ROW : 0) +
       (memory ? memoryHeight(memory) : 0) +
@@ -544,7 +564,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       8;
     return pins ? [0, base, base + Math.min(pinRows * PIN_ROW + 12, 360)] : [0, base];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [options.length, pins, pinRows, sub, knob !== null, memory && memoryHeight(memory), !!cpu, code]);
+  }, [options.length, pins, pinRows, sub, !!warning, knob !== null, memory && memoryHeight(memory), !!cpu, code]);
   const [cardAt, setCardAt] = useState(0);
   // How much of the card shows, frame by frame: what sits on top of it rides with it as it moves.
   const cardShown = useSharedValue(0);
@@ -699,10 +719,39 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Pressable>
           </Reanimated.View>
         )}
-        {hasProbes && !probesOpen && !colours && !state.task && !partsOpen && !framing && (
+        {(hasProbes || problems.length > 0) &&
+          !probesOpen &&
+          !problemsOpen &&
+          !colours &&
+          !state.task &&
+          !partsOpen &&
+          !framing && (
+            <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+              <View pointerEvents="box-none" style={s.pills}>
+                {hasProbes && (
+                  <Reanimated.View entering={RISE} exiting={SINK}>
+                    <ProbesPill onPress={() => setProbesOpen(true)} />
+                  </Reanimated.View>
+                )}
+                {problems.length > 0 && (
+                  <Reanimated.View entering={RISE} exiting={SINK}>
+                    <ProblemsPill count={problems.length} onPress={() => setProblemsOpen(true)} />
+                  </Reanimated.View>
+                )}
+              </View>
+            </Reanimated.View>
+          )}
+        {problemsOpen && problems.length > 0 && !state.task && !framing && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK}>
-              <ProbesPill onPress={() => setProbesOpen(true)} />
+              <ProblemsPanel
+                problems={problems}
+                onPick={(index) => {
+                  setProblemsOpen(false);
+                  send({ type: 'problem', index });
+                }}
+                onClose={() => setProblemsOpen(false)}
+              />
             </Reanimated.View>
           </Reanimated.View>
         )}
@@ -713,7 +762,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Reanimated.View>
           </Reanimated.View>
         )}
-        {showCard && !probesOpen && (
+        {showCard && !probesOpen && !problemsOpen && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
               {state.selection?.rotate !== false && (
@@ -849,6 +898,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               )}
             </View>
             {!!sub && <Text style={s.cardSub}>{sub}</Text>}
+            {!!warning && (
+              <View style={s.cardWarn}>
+                <Icon name="warn" color={C.bad} />
+                <Text style={s.cardWarnText} numberOfLines={2}>
+                  {warning}
+                </Text>
+              </View>
+            )}
           </View>
         }
       >
@@ -863,37 +920,47 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           )}
           {options.map((o) => (
             <View key={o.id} style={s.option}>
-              <Text style={s.optionLabel}>{o.label}</Text>
-              <LegacyScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                overScrollMode="never"
-                contentContainerStyle={s.optionChoices}
-              >
-                {o.choices.map((c) =>
-                  o.look === 'swatch' ? (
-                    <Pressable
-                      key={c.value}
-                      accessibilityLabel={c.label}
-                      style={[s.swatchBox, c.value === o.current && { borderColor: C.ink }]}
-                      onPress={() => send({ type: 'option', id: o.id, value: c.value })}
-                    >
-                      <View style={[s.swatch, { backgroundColor: c.color }]} />
-                    </Pressable>
-                  ) : (
-                    <Chip
-                      key={c.value}
-                      label={c.label}
-                      on={
-                        o.look === 'toggles'
-                          ? ((Number(o.current) >> Number(c.value)) & 1) === 1
-                          : c.value === o.current
-                      }
-                      onPress={() => send({ type: 'option', id: o.id, value: c.value })}
-                    />
-                  ),
-                )}
-              </LegacyScrollView>
+              {o.look !== 'buttons' && <Text style={s.optionLabel}>{o.label}</Text>}
+              {o.look === 'number' && o.number ? (
+                <Stepper spec={o.number} onChange={(value) => send({ type: 'option', id: o.id, value })} />
+              ) : (
+                <LegacyScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  overScrollMode="never"
+                  contentContainerStyle={s.optionChoices}
+                >
+                  {o.choices.map((c) =>
+                    o.look === 'buttons' ? (
+                      <Chip
+                        key={c.value}
+                        label={c.label}
+                        onPress={() => send({ type: 'option', id: o.id, value: c.value })}
+                      />
+                    ) : o.look === 'swatch' ? (
+                      <Pressable
+                        key={c.value}
+                        accessibilityLabel={c.label}
+                        style={[s.swatchBox, c.value === o.current && { borderColor: C.ink }]}
+                        onPress={() => send({ type: 'option', id: o.id, value: c.value })}
+                      >
+                        <View style={[s.swatch, { backgroundColor: c.color }]} />
+                      </Pressable>
+                    ) : (
+                      <Chip
+                        key={c.value}
+                        label={c.label}
+                        on={
+                          o.look === 'toggles'
+                            ? ((Number(o.current) >> Number(c.value)) & 1) === 1
+                            : c.value === o.current
+                        }
+                        onPress={() => send({ type: 'option', id: o.id, value: c.value })}
+                      />
+                    ),
+                  )}
+                </LegacyScrollView>
+              )}
             </View>
           ))}
           {cpu && <CpuSection cpu={cpu} />}
@@ -1023,6 +1090,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               <Text style={[s.toolText, colours && { color: C.ink }]}>Colour</Text>
             </View>
           </Pressable>
+          <Tool
+            icon="marquee"
+            label="Select"
+            on={!!state.selecting}
+            onPress={() => send({ type: 'select', on: !state.selecting })}
+          />
           <Tool icon="undo" label="Undo" disabled={!state.canUndo} onPress={() => send({ type: 'undo' })} />
           <Tool icon="redo" label="Redo" disabled={!state.canRedo} onPress={() => send({ type: 'redo' })} />
         </View>
@@ -1178,6 +1251,9 @@ const s = StyleSheet.create({
   },
   speedLine: { borderTopWidth: 1, borderTopColor: C.line },
   ride: { position: 'absolute', left: 0, right: 0, height: 0 },
+  pills: { position: 'absolute', left: 12, bottom: 0, flexDirection: 'row', gap: 8 },
+  cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  cardWarnText: { flex: 1, fontFamily: F.regular, fontSize: 13, lineHeight: 17, color: C.bad },
   colours: {
     position: 'absolute',
     left: 12,

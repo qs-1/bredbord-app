@@ -159,9 +159,6 @@ const s = StyleSheet.create({
   reading: { fontFamily: F.mono, fontSize: 12, color: C.ink2, fontVariant: ['tabular-nums'] },
   trace: { flex: 1, height: LANE_HEIGHT, marginRight: 12 },
   pill: {
-    position: 'absolute',
-    left: 12,
-    bottom: 0,
     height: 38,
     paddingHorizontal: 14,
     borderRadius: 19,

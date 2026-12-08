@@ -11,6 +11,8 @@ export interface Settings {
   hidePinNames: boolean;
   /** Wires out of sight on the desk (the Colour panel's tick), as Hide wires on the website. */
   hideWires: boolean;
+  /** Boards and instruments line up with each other when put down, as Snap on the website. */
+  snapping: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -20,6 +22,7 @@ const DEFAULTS: Settings = {
   magnifier: true,
   hidePinNames: false,
   hideWires: false,
+  snapping: true,
 };
 const KEY = 'settings';
 
