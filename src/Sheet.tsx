@@ -4,7 +4,7 @@
 import { forwardRef, useImperativeHandle, useState, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { C, R } from './theme';
 
@@ -27,12 +27,15 @@ export const Sheet = forwardRef<
     /** The part that's dragged: a handle bar is drawn above it. */
     header?: ReactNode;
     children?: ReactNode;
+    /** How much of it shows, frame by frame: for things that ride on top of it to follow it smoothly. */
+    position?: SharedValue<number>;
   }
->(function Sheet({ stops, bottom, onSettle, header, children }, ref) {
+>(function Sheet({ stops, bottom, onSettle, header, children, position }, ref) {
   const { height: screen } = useWindowDimensions();
   const tallest = stops[stops.length - 1];
   /** How much shows now. */
-  const shown = useSharedValue(0);
+  const own = useSharedValue(0);
+  const shown = position ?? own;
   const from = useSharedValue(0);
 
   // The stop it's at (or going to) and the header's height: what's under the header fits what shows,
