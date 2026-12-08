@@ -3,26 +3,38 @@
 // shared (Remix, Like, Copy link, Report). A remix shows what it was remixed from.
 import { useCallback, useEffect, useState } from 'react';
 import { note } from '../dialog';
-import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Press } from '../Press';
+import { Overlay } from '../overlay';
+import { takeGlance } from '../glance';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { getAccount, useAccount } from '../account';
 import {
+  circuitNow,
   createCircuit,
   duplicateCircuit,
   freeName,
   getCircuit,
   localOf,
   onCircuitsChange,
+  pictureNow,
   readPicture,
   savePicture,
   type CircuitInfo,
 } from '../circuits';
-import { getOriginal, getShared, keepMine, liked, setHidden, setLiked } from '../community';
+import { getOriginal, getShared, getSharedInfo, keepMine, liked, setHidden, setLiked, sharedNow } from '../community';
 import { askReport, confirmDelete, remixAndOpen } from '../menus';
-import { EXAMPLES, exampleParts, readExampleDoc, readExamplePicture } from '../examples';
+import {
+  EXAMPLES,
+  exampleParts,
+  examplePartsNow,
+  examplePictureNow,
+  readExampleDoc,
+  readExamplePicture,
+} from '../examples';
 import { PartPicture } from '../PartPicture';
 import { autoTags, isChip, partTitle, type PartCounts } from '../parts';
 import { Icon, type IconName } from '../Px';
@@ -55,16 +67,63 @@ interface From {
 
 const toast = (text: string): void => note(text);
 
+/**
+ * What can be shown without waiting: an example, one of the user's own once the list has been read, or a
+ * shared circuit as Community last listed it. The page then reads the rest and anything newer.
+ */
+function shownNow(p: Screens['Circuit']): Shown | null {
+  if (p.example !== undefined) {
+    const e = EXAMPLES[p.example];
+    const parts = examplePartsNow(p.example);
+    if (!e || !parts) return null;
+    const picture = examplePictureNow(p.example) ?? null;
+    return {
+      name: e.name,
+      description: e.description,
+      tags: autoTags(parts),
+      parts,
+      picture,
+      info: null,
+      remote: null,
+    };
+  }
+  if (p.id) {
+    const info = circuitNow(p.id);
+    if (!info) return null;
+    return {
+      name: info.name,
+      description: info.description,
+      tags: info.tags ?? autoTags(info.parts),
+      parts: info.parts,
+      picture: pictureNow(info.id) ?? null,
+      info,
+      remote: null,
+    };
+  }
+  const r = p.remote ? sharedNow(p.remote) : null;
+  if (!r) return null;
+  return {
+    name: r.title,
+    description: r.description,
+    tags: r.tags,
+    parts: r.parts,
+    picture: pictureUrl(r.picture_path, r.updated_at),
+    info: null,
+    remote: r,
+  };
+}
+
 export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, 'Circuit'>) {
   const { id, example, remote: remoteId, code } = route.params;
   const insets = useSafeAreaInsets();
   const account = useAccount();
-  const [c, setC] = useState<Shown | null>(null);
+  const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
   const [isLiked, setIsLiked] = useState(false);
-  const [likes, setLikes] = useState(0);
+  const [likes, setLikes] = useState(() => c?.remote?.like_count ?? 0);
   const [more, setMore] = useState(false);
+  const [glance] = useState(takeGlance);
   const [sharing, setSharing] = useState(false);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
 
@@ -105,13 +164,13 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const load = useCallback(async () => {
     if (example !== undefined) {
       const e = EXAMPLES[example];
-      const parts = await exampleParts(example);
+      const parts = examplePartsNow(example) ?? (await exampleParts(example));
       setC({
         name: e.name,
         description: e.description,
         tags: autoTags(parts),
         parts,
-        picture: await readExamplePicture(example),
+        picture: examplePictureNow(example) ?? (await readExamplePicture(example)),
         info: null,
         remote: null,
       });
@@ -122,7 +181,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     const here = !id && remoteId ? await localOf(remoteId) : null;
     const localId = id ?? (here && here.remote?.owner === me ? here.id : undefined);
     if (!localId && (remoteId || code)) {
-      const r = await getShared(remoteId ? { id: remoteId } : { code }).catch(() => null);
+      // By id, the details only: the circuit itself is fetched by Play or Remix when it's wanted.
+      const r = await (remoteId ? getSharedInfo(remoteId) : getShared({ code })).catch(() => null);
       if (!r) return setMissing(true);
       const mineHere = r.owner === me ? await localOf(r.id) : null;
       if (mineHere) return navigation.replace('Circuit', { id: mineHere.id });
@@ -147,7 +207,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       description: info.description,
       tags: info.tags ?? autoTags(info.parts),
       parts: info.parts,
-      picture: await readPicture(info.id),
+      picture: pictureNow(info.id) ?? (await readPicture(info.id)),
       info,
       remote: null,
     });
@@ -175,7 +235,23 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         <Text style={s.note}>This circuit isn’t there any more, or isn’t shared</Text>
       </View>
     );
-  if (!c) return <View style={[s.screen, { paddingTop: insets.top }]} />;
+  // Till the rest is read, the picture and name from the card that was tapped.
+  if (!c)
+    return (
+      <View style={[s.screen, { paddingTop: insets.top }]}>
+        <View style={s.top}>
+          <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
+        </View>
+        {glance && (
+          <View style={{ paddingHorizontal: 16 }}>
+            <View style={s.pic}>
+              {glance.picture && <Image source={{ uri: glance.picture }} style={s.picImage} fadeDuration={0} />}
+            </View>
+            <Text style={s.h2}>{glance.title}</Text>
+          </View>
+        )}
+      </View>
+    );
   const own = c.info;
   const shared = c.remote;
   const mine = !!shared && shared.owner === account.session?.user.id;
@@ -291,7 +367,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         {menu.length > 0 && <IconButton icon="more" label="More" onPress={() => setMore(true)} />}
       </View>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-        <View style={s.pic}>{c.picture && <Image source={{ uri: c.picture }} style={s.picImage} />}</View>
+        <View style={s.pic}>
+          {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
+        </View>
         <Text style={s.h2}>{c.name}</Text>
 
         {own ? (
@@ -374,7 +452,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         {from && (
           <>
             <Text style={s.sec}>Remixed from</Text>
-            <Pressable
+            <Press
               style={s.mini}
               disabled={!from.open}
               onPress={() => from.open?.()}
@@ -389,30 +467,33 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                 </Text>
                 {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
               </View>
-            </Pressable>
+            </Press>
           </>
         )}
       </ScrollView>
 
-      <Modal visible={more} transparent statusBarTranslucent animationType="fade" onRequestClose={() => setMore(false)}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(false)} />
-        <View style={[s.menu, { top: insets.top + 48 }]}>
-          {menu.map((m, i) => (
-            <Pressable
-              key={m.label}
-              style={[s.menuRow, i > 0 && s.menuLine]}
-              android_ripple={{ color: C.press }}
-              onPress={() => {
-                setMore(false);
-                m.run();
-              }}
-            >
-              <Text style={[s.menuText, m.bad && { color: C.bad }]}>{m.label}</Text>
-              <Icon name={m.icon} color={m.bad ? C.bad : C.ink2} />
-            </Pressable>
-          ))}
-        </View>
-      </Modal>
+      {/* Drawn in the app's own layer: a Modal is a window of its own, which turned the status bar's icons white. */}
+      {more && (
+        <Overlay onBack={() => setMore(false)}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setMore(false)} />
+          <View style={[s.menu, { top: insets.top + 48 }]}>
+            {menu.map((m, i) => (
+              <Press
+                key={m.label}
+                style={[s.menuRow, i > 0 && s.menuLine]}
+                android_ripple={{ color: C.press }}
+                onPress={() => {
+                  setMore(false);
+                  m.run();
+                }}
+              >
+                <Text style={[s.menuText, m.bad && { color: C.bad }]}>{m.label}</Text>
+                <Icon name={m.icon} color={m.bad ? C.bad : C.ink2} />
+              </Press>
+            ))}
+          </View>
+        </Overlay>
+      )}
       <ShareSheet id={own?.id ?? null} open={sharing} onClose={() => setSharing(false)} />
       <SignInSheet
         open={!!signIn}
@@ -456,6 +537,7 @@ const s = StyleSheet.create({
     paddingBottom: 8,
     alignItems: 'center',
     gap: 4,
+    overflow: 'hidden',
   },
   partName: { fontFamily: F.mono, fontSize: 12, color: C.ink2 },
   partCount: { fontFamily: F.regular, fontSize: 12, color: C.ink3 },
@@ -468,6 +550,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: C.line,
+    overflow: 'hidden',
   },
   miniPic: { width: 96, aspectRatio: 4 / 3, borderRadius: 8, overflow: 'hidden', backgroundColor: C.desk },
   miniName: { fontFamily: F.medium, fontSize: 15, color: C.ink },

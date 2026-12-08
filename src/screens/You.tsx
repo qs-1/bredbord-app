@@ -132,6 +132,11 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
             onPress={() => setSetting('magnifier', !set.magnifier)}
           />
           <Row
+            label="Snap boards into line"
+            right={<Tick on={set.snapping} />}
+            onPress={() => setSetting('snapping', !set.snapping)}
+          />
+          <Row
             label="Hide pin names"
             right={<Tick on={set.hidePinNames} />}
             onPress={() => setSetting('hidePinNames', !set.hidePinNames)}

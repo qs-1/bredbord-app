@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from './Press';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
 import { Chip } from './ui';
@@ -122,12 +123,12 @@ export function CpuSection({ cpu }: { cpu: DeskCpu }) {
 /** The row that opens the Code editor. */
 export function CodeRow({ onOpen }: { onOpen: () => void }) {
   return (
-    <Pressable style={s.codeRow} onPress={onOpen} android_ripple={{ color: C.press }}>
+    <Press style={s.codeRow} onPress={onOpen} android_ripple={{ color: C.press }}>
       <Icon name="code" color={C.ink} />
       <Text style={s.codeText}>Code</Text>
       <Text style={s.codeLang}>6502 assembly</Text>
       <Icon name="chevr" color={C.ink3} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -166,9 +167,9 @@ export function CodeEditor({
               {title}, 6502 assembly
             </Text>
           </View>
-          <Pressable style={s.write} onPress={() => onWrite(text)} android_ripple={{ color: '#3a3733' }}>
+          <Press style={s.write} onPress={() => onWrite(text)} android_ripple={{ color: '#3a3733' }}>
             <Text style={s.writeText}>Write to chip</Text>
-          </Pressable>
+          </Press>
         </View>
         {result && (
           <View style={[s.result, !result.ok && s.resultBad]}>
@@ -251,6 +252,7 @@ const s = StyleSheet.create({
     borderRadius: R.control,
     backgroundColor: C.ink,
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   writeText: { fontFamily: F.medium, fontSize: 14, color: '#fff' },
   result: {

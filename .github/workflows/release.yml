@@ -23,6 +23,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+
+      # Before the long build: the release's notes come from CHANGELOG.md, so it needs this version.
+      - name: Check CHANGELOG.md has this version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! grep -qx "## $VERSION" CHANGELOG.md; then
+            echo "::error::Add a '## $VERSION' section to CHANGELOG.md first"
+            exit 1
+          fi
       - uses: actions/setup-node@v5
         with:
           node-version: 24
@@ -57,7 +67,17 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "bredbord-$VERSION.apk"
+          # What's new comes from the version's section in CHANGELOG.md; a release without one stops here.
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+          {
+            echo
+            echo "Android app, for 64-bit phones. Download the APK on your phone and open it to install (allow installs from your browser when asked)."
+          } >> notes.md
           gh release create "v$VERSION" "bredbord-$VERSION.apk" \
             --title "Bredbord $VERSION" \
-            --notes "Android app, for 64-bit phones. Download the APK on your phone and open it to install (allow installs from your browser when asked)." \
+            --notes-file notes.md \
             --target "$GITHUB_SHA"

@@ -1,0 +1,181 @@
+// The desk's ⋯ menu, top right: Share and the circuit's details, files, the settings that matter while
+// building (the same ones as on the You page) and what fingers do on the desk. The website keeps these in
+// its hamburger and More menus; a phone has room for one.
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Overlay } from './overlay';
+import { Press } from './Press';
+import { Icon, type IconName } from './Px';
+import { setSetting, useSettings } from './settings';
+import { C, F } from './theme';
+import { BottomSheet, EASE, SheetHead, Tick } from './ui';
+
+export interface DeskAction {
+  label: string;
+  icon: IconName;
+  onPress: () => void;
+}
+
+export function DeskMenu({
+  open,
+  top,
+  groups,
+  onHelp,
+  onClose,
+}: {
+  open: boolean;
+  /** Where the menu's top edge goes: under the top bar. */
+  top: number;
+  /** Actions, a line between each group. */
+  groups: DeskAction[][];
+  onHelp: () => void;
+  onClose: () => void;
+}) {
+  const settings = useSettings();
+  const { height } = useWindowDimensions();
+  const a = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (open) Animated.timing(a, { toValue: 1, duration: 180, easing: EASE, useNativeDriver: true }).start();
+    else a.setValue(0);
+  }, [open, a]);
+  if (!open) return null;
+
+  const act = (fn: () => void) => () => {
+    onClose();
+    fn();
+  };
+  // Settings stay open, so several can be changed in one go.
+  const toggles: { label: string; on: boolean; flip: () => void }[] = [
+    { label: 'Snap boards into line', on: settings.snapping, flip: () => setSetting('snapping', !settings.snapping) },
+    {
+      label: 'Magnifier while placing',
+      on: settings.magnifier,
+      flip: () => setSetting('magnifier', !settings.magnifier),
+    },
+    {
+      label: 'Hide pin names',
+      on: settings.hidePinNames,
+      flip: () => setSetting('hidePinNames', !settings.hidePinNames),
+    },
+    {
+      label: 'Low graphics',
+      on: settings.graphics === 'low',
+      flip: () => setSetting('graphics', settings.graphics === 'low' ? 'high' : 'low'),
+    },
+  ];
+
+  return (
+    <Overlay onBack={onClose}>
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      <Animated.View
+        style={[
+          s.menu,
+          { top, maxHeight: height - top - 24 },
+          {
+            opacity: a,
+            transform: [
+              { translateY: a.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) },
+              { scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+            ],
+          },
+        ]}
+      >
+        <ScrollView bounces={false} overScrollMode="never">
+          {groups.map((g, gi) =>
+            g.map((it, i) => (
+              <Press
+                key={it.label}
+                style={[s.row, (gi > 0 || i > 0) && s.line, gi > 0 && i === 0 && s.groupLine]}
+                android_ripple={{ color: C.press }}
+                onPress={act(it.onPress)}
+              >
+                <Text style={s.text}>{it.label}</Text>
+                <Icon name={it.icon} color={C.ink2} />
+              </Press>
+            )),
+          )}
+          {toggles.map((t, i) => (
+            <Press
+              key={t.label}
+              style={[s.row, s.line, i === 0 && s.groupLine]}
+              android_ripple={{ color: C.press }}
+              onPress={t.flip}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: t.on }}
+            >
+              <Text style={s.text}>{t.label}</Text>
+              <Tick on={t.on} />
+            </Press>
+          ))}
+          <Press style={[s.row, s.line, s.groupLine]} android_ripple={{ color: C.press }} onPress={act(onHelp)}>
+            <Text style={s.text}>Touch gestures</Text>
+            <Icon name="help" color={C.ink2} />
+          </Press>
+        </ScrollView>
+      </Animated.View>
+    </Overlay>
+  );
+}
+
+const GESTURES: [string, string][] = [
+  ['Drag the desk', 'Move around'],
+  ['Pinch', 'Zoom'],
+  ['Twist two fingers', 'Turn the view'],
+  ['Tap a part', 'Select it. Drag it once it’s selected to move it'],
+  ['Tap a hole while wiring', 'Ends the wire there'],
+  ['Tap off the holes while wiring', 'Bends the wire there'],
+  ['Hold still on a hole while wiring', 'Bends the wire there instead of ending it'],
+  ['Select, then drag', 'Draws a box round several things; taps add more'],
+];
+
+export function GesturesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <BottomSheet open={open} onClose={onClose}>
+      <SheetHead left="" onLeft={onClose} title="Touch gestures" right="Done" onRight={onClose} />
+      <View style={s.list}>
+        {GESTURES.map(([what, does], i) => (
+          <View key={what} style={[s.gesture, i > 0 && s.line]}>
+            <Text style={s.what}>{what}</Text>
+            <Text style={s.does}>{does}</Text>
+          </View>
+        ))}
+      </View>
+    </BottomSheet>
+  );
+}
+
+const s = StyleSheet.create({
+  menu: {
+    position: 'absolute',
+    right: 12,
+    width: 260,
+    backgroundColor: C.card,
+    borderRadius: 12,
+    elevation: 12,
+    overflow: 'hidden',
+  },
+  row: {
+    height: 48,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  line: { borderTopWidth: 1, borderTopColor: C.line },
+  // Between groups: a heavier line, as the website's menus have.
+  groupLine: { borderTopWidth: 6, borderTopColor: C.bar },
+  text: { flex: 1, fontFamily: F.regular, fontSize: 15, color: C.ink },
+  list: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: C.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.line,
+    overflow: 'hidden',
+  },
+  gesture: { paddingHorizontal: 16, paddingVertical: 12, gap: 2 },
+  what: { fontFamily: F.medium, fontSize: 15, color: C.ink },
+  does: { fontFamily: F.regular, fontSize: 14, color: C.ink3 },
+});

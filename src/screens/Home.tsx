@@ -13,15 +13,23 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { Press } from '../Press';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { useAccount } from '../account';
-import { freeName, listCircuits, onCircuitsChange, readPicture, type CircuitInfo } from '../circuits';
+import { freeName, listCircuits, onCircuitsChange, pictureNow, readPicture, type CircuitInfo } from '../circuits';
 import { feed, onLeftCommunity, type FeedSort } from '../community';
 import { syncNow } from '../sync';
-import { EXAMPLES, exampleParts, onExamplesChange, readExamplePicture } from '../examples';
+import {
+  EXAMPLES,
+  exampleParts,
+  examplePartsNow,
+  examplePictureNow,
+  onExamplesChange,
+  readExamplePicture,
+} from '../examples';
 import { ExampleMaker } from '../ExampleMaker';
 import { autoTags, chipsOf, type PartCounts } from '../parts';
 import { Icon, Logo } from '../Px';
@@ -73,8 +81,9 @@ export function ago(time: number): string {
 export const tagsOf = (c: CircuitInfo): string[] => c.tags ?? autoTags(c.parts);
 
 /** A picture read from storage, again whenever `stamp` changes. */
-function usePicture(read: () => Promise<string | null>, stamp: unknown): string | null {
-  const [uri, setUri] = useState<string | null>(null);
+/** A card's picture: at once if it's been read before (`now`), otherwise once it's read. */
+function usePicture(read: () => Promise<string | null>, stamp: unknown, now: string | null | undefined): string | null {
+  const [uri, setUri] = useState<string | null>(now ?? null);
   useEffect(() => {
     let live = true;
     void read().then((p) => live && setUri(p));
@@ -97,7 +106,7 @@ function MyCard({
   onOpen: (info: CircuitInfo) => void;
   onMenu: (info: CircuitInfo, card: CardProps, at: At) => void;
 }) {
-  const picture = usePicture(() => readPicture(info.id), `${info.id}:${info.picture}`);
+  const picture = usePicture(() => readPicture(info.id), `${info.id}:${info.picture}`, pictureNow(info.id));
   const card: CardProps = {
     picture,
     chips: chipsOf(info.parts),
@@ -121,8 +130,8 @@ function ExampleCard({
   stamp: number;
   onOpen: () => void;
 }) {
-  const picture = usePicture(() => readExamplePicture(index), stamp);
-  const [parts, setParts] = useState<PartCounts>({});
+  const picture = usePicture(() => readExamplePicture(index), stamp, examplePictureNow(index));
+  const [parts, setParts] = useState<PartCounts>(() => examplePartsNow(index) ?? {});
   useEffect(() => void exampleParts(index).then(setParts), [index, stamp]);
   const e = EXAMPLES[index];
   return (
@@ -469,14 +478,14 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
       </View>
       <View style={s.tabs}>
         {TABS.map((t, i) => (
-          <Pressable
+          <Press
             key={t}
             onPress={() => pager.current?.scrollTo({ x: i * width, animated: true })}
             style={s.tab}
             android_ripple={{ color: C.press }}
           >
             <Text style={[s.tabText, tab === i && s.tabOn]}>{t}</Text>
-          </Pressable>
+          </Press>
         ))}
         <Animated.View
           style={[
@@ -680,6 +689,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 6,
+    overflow: 'hidden',
   },
   sheetLabel: {
     fontFamily: F.medium,
