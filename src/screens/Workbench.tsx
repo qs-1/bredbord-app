@@ -31,11 +31,11 @@ import { syncOnline } from '../sync';
 import { EXAMPLES } from '../examples';
 import { CATALOGUE, SECTIONS, type Tile } from '../generated/catalogue';
 import { Icon, type IconName } from '../Px';
-import { getSettings, useSettings } from '../settings';
+import { getSettings, setSetting, useSettings } from '../settings';
 import { Sheet, type SheetHandle } from '../Sheet';
 import { C, F, R, WIRE, type WireColor } from '../theme';
 import { ShareSheet } from '../ShareSheet';
-import { BottomSheet, Chip, EASE, SheetHead } from '../ui';
+import { BottomSheet, Chip, EASE, SheetHead, Tick } from '../ui';
 
 /** A setting of the selected part, to choose from (the desk's `options`, src/embed-options.ts in the main project). */
 interface DeskOption {
@@ -342,7 +342,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
 
   const deskSettings = useCallback(() => {
     const now = getSettings();
-    send({ type: 'settings', graphics: now.graphics, magnifier: now.magnifier, pinNames: !now.hidePinNames });
+    send({
+      type: 'settings',
+      graphics: now.graphics,
+      magnifier: now.magnifier,
+      pinNames: !now.hidePinNames,
+      hideWires: now.hideWires,
+    });
   }, [send]);
   useEffect(deskSettings, [settings, deskSettings]);
 
@@ -628,18 +634,28 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         )}
         {colours && (
           <Reanimated.View entering={RISE} exiting={SINK} style={[s.colours, { bottom: above + cardTop }]}>
-            {(Object.keys(WIRE) as WireColor[]).map((c) => (
-              <Pressable
-                key={c}
-                style={[s.swatchBox, state.color === c && { borderColor: C.ink }]}
-                onPress={() => {
-                  send({ type: 'color', color: c });
-                  setColours(false);
-                }}
-              >
-                <View style={[s.swatch, { backgroundColor: WIRE[c] }]} />
-              </Pressable>
-            ))}
+            <View style={s.swatches}>
+              {(Object.keys(WIRE) as WireColor[]).map((c) => (
+                <Pressable
+                  key={c}
+                  style={[s.swatchBox, state.color === c && { borderColor: C.ink }]}
+                  onPress={() => {
+                    send({ type: 'color', color: c });
+                    setColours(false);
+                  }}
+                >
+                  <View style={[s.swatch, { backgroundColor: WIRE[c] }]} />
+                </Pressable>
+              ))}
+            </View>
+            <Pressable
+              style={s.hideWires}
+              onPress={() => setSetting('hideWires', !settings.hideWires)}
+              android_ripple={{ color: C.press }}
+            >
+              <Text style={s.hideWiresText}>Hide wires</Text>
+              <Tick on={settings.hideWires} />
+            </Pressable>
           </Reanimated.View>
         )}
       </View>
@@ -897,10 +913,21 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: C.line,
     backgroundColor: C.card,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     elevation: 6,
   },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  hideWires: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 10,
+    paddingBottom: 2,
+    paddingHorizontal: 6,
+    borderTopWidth: 1,
+    borderTopColor: C.line,
+  },
+  hideWiresText: { fontFamily: F.regular, fontSize: 15, color: C.ink },
   swatchBox: {
     width: 36,
     height: 36,
