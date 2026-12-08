@@ -25,6 +25,7 @@ import { LegacyScrollView } from 'react-native-gesture-handler';
 import { SvgXml } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { Slider } from '../Slider';
 import { TEST_BUILD } from '../test-build';
 import { useAssets } from 'expo-asset';
 import * as Haptics from 'expo-haptics';
@@ -73,6 +74,9 @@ interface DeskState {
   paused?: boolean;
   scale?: number;
   behind?: boolean;
+  /** A live line about the one selected part, and a selected pot's knob (0–1000, else null). */
+  reading?: string;
+  knob?: number | null;
   /** Settings of the one selected part; absent from desks built before they were sent. */
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
@@ -476,13 +480,19 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const options = one ? (state.options ?? []) : [];
   const pins = one ? (state.pins ?? null) : null;
   // The card holds only settings and pins: with neither, there's no card, just the buttons on the right.
-  const hasCard = options.length > 0 || !!pins;
+  const knob = one ? (state.knob ?? null) : null;
+  const hasCard = options.length > 0 || !!pins || knob !== null;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = state.selection?.sub;
   const cardStops = useMemo(() => {
-    const base = CARD_HEAD + (sub ? CARD_SUB : 0) + options.length * OPTION_ROW + (pins ? PINS_ROW : 0) + 8;
+    const base =
+      CARD_HEAD +
+      (sub ? CARD_SUB : 0) +
+      (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
+      (pins ? PINS_ROW : 0) +
+      8;
     return pins ? [0, base, base + Math.min(pinRows * PIN_ROW + 12, 360)] : [0, base];
-  }, [options.length, pins, pinRows, sub]);
+  }, [options.length, pins, pinRows, sub, knob !== null]);
   const [cardAt, setCardAt] = useState(0);
   // How much of the card shows, frame by frame: what sits on top of it rides with it as it moves.
   const cardShown = useSharedValue(0);
@@ -770,12 +780,25 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                 {state.selection?.title ?? ''}
               </Text>
               {!!state.selection?.ref && <Text style={s.cardRef}>{state.selection.ref}</Text>}
+              {!!state.reading && one && (
+                <Text style={s.cardReading} numberOfLines={1}>
+                  {state.reading}
+                </Text>
+              )}
             </View>
             {!!sub && <Text style={s.cardSub}>{sub}</Text>}
           </View>
         }
       >
         <View>
+          {knob !== null && (
+            <View style={s.option}>
+              <Text style={s.optionLabel}>Knob</Text>
+              <View style={{ flex: 1, paddingRight: 16 }}>
+                <Slider value={knob} onChange={(v) => send({ type: 'knob', value: v })} />
+              </View>
+            </View>
+          )}
           {options.map((o) => (
             <View key={o.id} style={s.option}>
               <Text style={s.optionLabel}>{o.label}</Text>
@@ -1147,6 +1170,14 @@ const s = StyleSheet.create({
   cardTitleRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
   cardTitle: { flexShrink: 1, fontFamily: F.medium, fontSize: 16, color: C.ink },
   cardRef: { fontFamily: F.regular, fontSize: 13, color: C.ink3 },
+  cardReading: {
+    marginLeft: 'auto',
+    paddingLeft: 12,
+    fontFamily: F.mono,
+    fontSize: 14,
+    color: C.ink2,
+    fontVariant: ['tabular-nums'],
+  },
   cardSub: { fontFamily: F.regular, fontSize: 13, color: C.ink3, marginTop: 1 },
   // A setting: its name on the left, the choices beside it, scrolling sideways when they don't fit.
   option: {
