@@ -56,6 +56,7 @@ type At = { x: number; y: number; width: number; height: number };
 const Pager = Animated.createAnimatedComponent(LegacyScrollView);
 import { ShareSheet } from '../ShareSheet';
 import { SignInSheet } from '../SignIn';
+import { setTrail } from '../trail';
 
 const TABS = ['Community', 'My circuits'] as const;
 
@@ -247,6 +248,22 @@ function CommunityPage({
     [sort, picked, search],
   );
   useEffect(() => void load(0), [load]);
+
+  // A circuit opened from here steps through the examples, or through the feed and on into its later pages.
+  const openExample = (i: number): void => {
+    setTrail(EXAMPLES.map((_, n) => ({ example: n })));
+    open({ example: i });
+  };
+  const openShared = (to: { remote: string }): void => {
+    let next = page;
+    setTrail(
+      items.map((r) => ({ remote: r.id })),
+      more
+        ? async () => (await feed({ sort, tags: picked, search, page: ++next })).map((r) => ({ remote: r.id }))
+        : undefined,
+    );
+    open(to);
+  };
   useEffect(() => onLeftCommunity((gone) => setItems((now) => now.filter((r) => r.id !== gone))), []);
 
   const examples = (
@@ -260,7 +277,7 @@ function CommunityPage({
         contentContainerStyle={s.hrow}
       >
         {EXAMPLES.map((_, i) => (
-          <ExampleCard key={i} index={i} width={172} stamp={examplesStamp} onOpen={() => open({ example: i })} />
+          <ExampleCard key={i} index={i} width={172} stamp={examplesStamp} onOpen={() => openExample(i)} />
         ))}
       </LegacyScrollView>
     </>
@@ -278,7 +295,7 @@ function CommunityPage({
         contentContainerStyle={{ paddingBottom: bottom + 24 }}
         ListHeaderComponent={<Text style={s.section}>From Bredbord</Text>}
         renderItem={({ item }) => (
-          <ExampleCard index={item} width={cardWidth} stamp={examplesStamp} onOpen={() => open({ example: item })} />
+          <ExampleCard index={item} width={cardWidth} stamp={examplesStamp} onOpen={() => openExample(item)} />
         )}
       />
     );
@@ -322,7 +339,7 @@ function CommunityPage({
             <Text style={s.note}>{offline ? 'Community can’t be reached right now' : 'Nothing shared here yet'}</Text>
           )
         }
-        renderItem={({ item }) => <SharedCard item={item} width={cardWidth} open={open} onMenu={onMenu} />}
+        renderItem={({ item }) => <SharedCard item={item} width={cardWidth} open={openShared} onMenu={onMenu} />}
       />
 
       <BottomSheet open={filterOpen} onClose={() => setFilterOpen(false)}>
@@ -443,7 +460,13 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const filterCount = (sort === 'changed' ? 0 : 1) + tags.length;
 
   const tabWidth = width / TABS.length;
-  const openMine = useCallback((info: CircuitInfo) => navigation.navigate('Circuit', { id: info.id }), [navigation]);
+  const openMine = useCallback(
+    (info: CircuitInfo) => {
+      setTrail(shown.map((c) => ({ id: c.id })));
+      navigation.navigate('Circuit', { id: info.id });
+    },
+    [navigation, shown],
+  );
   const openMenu = useCallback(
     (info: CircuitInfo, card: CardProps, at: At) => setMenu({ items: mineMenu(info, navigation, openShare), card, at }),
     [navigation, openShare],
