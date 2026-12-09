@@ -14,10 +14,10 @@ import { linkFor } from './supabase';
 import { C, F } from './theme';
 import { BottomSheet, Button, Row, SheetHead } from './ui';
 
-export const VISIBILITY: Record<Visibility, { label: string; sub: string; icon: IconName }> = {
-  me: { label: 'Only me', sub: 'Nobody else can open it', icon: 'lock' },
-  link: { label: 'Anyone with the link', sub: 'Not in Community', icon: 'link' },
-  public: { label: 'Public', sub: 'In Community, for everyone', icon: 'globe' },
+export const VISIBILITY: Record<Visibility, { label: string; icon: IconName }> = {
+  me: { label: 'Only me', icon: 'lock' },
+  link: { label: 'Anyone with the link', icon: 'link' },
+  public: { label: 'Public', icon: 'globe' },
 };
 
 export function ShareSheet({ id, open, onClose }: { id: string | null; open: boolean; onClose: () => void }) {
@@ -80,7 +80,6 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
             key={v}
             first={i === 0}
             label={VISIBILITY[v].label}
-            sub={VISIBILITY[v].sub}
             left={<Icon name={VISIBILITY[v].icon} color={C.ink2} />}
             right={
               busy === v ? (
@@ -107,9 +106,7 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
           </Animated.View>
         ) : (
           <Animated.Text key="none" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.none}>
-            {account.profile
-              ? 'Pick who can open it to get a link'
-              : 'Sharing needs an account. Your circuits stay yours.'}
+            {account.profile ? '' : 'Sharing needs an account.'}
           </Animated.Text>
         )}
       </View>
