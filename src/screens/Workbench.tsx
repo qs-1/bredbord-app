@@ -367,8 +367,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
 
   // A new circuit is kept once something is put on it; an example or someone's shared circuit
   // becomes the user's own as a remix of it.
+  // Kept as a remix, it's "Copy of …" unless it was renamed first, as Tinkercad does, so it's plainly
+  // the user's own and not the original.
   const keepExample = (doc: unknown): Promise<string> =>
-    freeName(titleNow.current).then((free) =>
+    freeName(!fresh && titleNow.current === name ? `Copy of ${name}` : titleNow.current).then((free) =>
       createCircuit(
         free,
         doc,
@@ -381,7 +383,11 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   : (sharedFrom.current?.description ?? ''),
               remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
             },
-      ).then((info) => info.id),
+      ).then((info) => {
+        titleNow.current = info.name;
+        setTitle(info.name);
+        return info.id;
+      }),
     );
 
   const [shareId, setShareId] = useState<string | null>(null);

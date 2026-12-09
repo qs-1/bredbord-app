@@ -77,7 +77,7 @@ export async function keepMine(r: RemoteCircuit): Promise<CircuitInfo> {
 export async function remixShared(r: RemoteCircuit): Promise<CircuitInfo> {
   const full = r.doc ? r : await getShared({ id: r.id });
   if (!full?.doc) throw new Error('It couldn’t be opened');
-  const info = await createCircuit(await freeName(r.title), full.doc, {
+  const info = await createCircuit(await freeName(`Copy of ${r.title}`), full.doc, {
     description: r.description,
     remixOf: { name: r.title, by: r.maker?.username ?? '', remote: r.id },
   });
