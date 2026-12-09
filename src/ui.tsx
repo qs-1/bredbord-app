@@ -34,6 +34,8 @@ export interface CardProps {
   chips: string[];
   title: string;
   remix?: boolean;
+  /** In Community: marked with a blue globe, so it stands out among the user's own. */
+  shared?: boolean;
   description?: string;
   /** The line under it: who made it, or when it changed. */
   foot?: ReactNode;
@@ -80,6 +82,11 @@ export function CardBody(p: CardProps) {
           {p.chips.length ? p.chips.join('  ') : ' '}
         </Text>
         <View style={s.titleRow}>
+          {p.shared && (
+            <View style={s.mark} accessibilityLabel="Public">
+              <Icon name="globe" color={C.railBlue} size={1.5} />
+            </View>
+          )}
           {p.remix && (
             <View style={s.mark} accessibilityLabel="Remix">
               <Icon name="remix" color={C.ink3} size={1.5} />

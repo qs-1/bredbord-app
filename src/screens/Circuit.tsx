@@ -1,9 +1,13 @@
 // A circuit's page: its picture, name, maker, description, tags and parts, with Play. Three kinds:
 // the user's own (Edit, Share, Duplicate, Delete), a built-in example (Remix), and one someone
-// shared (Remix, Like, Copy link, Report). A remix shows what it was remixed from.
-import { useCallback, useEffect, useState } from 'react';
+// shared (Remix, Like, Copy link, Report). A remix shows what it was remixed from. Opened from a list,
+// ‹ and › at the end of the maker's line and a sideways swipe step through it (trail.ts).
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Press } from '../Press';
 import { Overlay } from '../overlay';
 import { takeGlance } from '../glance';
@@ -26,6 +30,7 @@ import {
   type CircuitInfo,
 } from '../circuits';
 import { getOriginal, getShared, getSharedInfo, keepMine, liked, setHidden, setLiked, sharedNow } from '../community';
+import { fetchMore, nearEnd, stepTo, stepsFrom, type Stop } from '../trail';
 import { askReport, confirmDelete, remixAndOpen } from '../menus';
 import {
   EXAMPLES,
@@ -113,6 +118,44 @@ function shownNow(p: Screens['Circuit']): Shown | null {
   };
 }
 
+/** A neighbour's picture (and an example's parts), read ahead so a step to it shows at once. */
+function warm(n: Stop): void {
+  if (n.remote) {
+    const r = sharedNow(n.remote);
+    const url = r && pictureUrl(r.picture_path, r.updated_at);
+    if (url) void Image.prefetch(url);
+  } else if (n.id) void readPicture(n.id);
+  else if (n.example !== undefined) {
+    void readExamplePicture(n.example);
+    void exampleParts(n.example);
+  }
+}
+
+/** ‹ and ›; the one with nowhere to go stays, greyed, so the other doesn't move. */
+function Steps({ prev, next, go }: { prev: boolean; next: boolean; go: (dir: -1 | 1) => void }) {
+  return (
+    <View style={s.steps}>
+      {([-1, 1] as const).map((d) => {
+        const can = d < 0 ? prev : next;
+        return (
+          <Press
+            key={d}
+            style={[s.step, !can && s.stepOff]}
+            disabled={!can}
+            onPress={() => go(d)}
+            accessibilityRole="button"
+            accessibilityLabel={d < 0 ? 'Previous' : 'Next'}
+            accessibilityState={{ disabled: !can }}
+            android_ripple={{ color: C.press }}
+          >
+            <Icon name={d < 0 ? 'chevl' : 'chevr'} color={C.ink2} />
+          </Press>
+        );
+      })}
+    </View>
+  );
+}
+
 export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, 'Circuit'>) {
   const { id, example, remote: remoteId, code } = route.params;
   const insets = useSafeAreaInsets();
@@ -126,6 +169,55 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const [glance] = useState(takeGlance);
   const [sharing, setSharing] = useState(false);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
+
+  // Previous and next. Worked out again when the page is back in front: another list may have been
+  // opened from it since (the maker's page, say).
+  const [, setStepsSeen] = useState(0);
+  useEffect(() => navigation.addListener('focus', () => setStepsSeen((n) => n + 1)), [navigation]);
+  const here: Stop = { id, example, remote: remoteId };
+  const steps = stepsFrom(here);
+  const go = (dir: -1 | 1): void =>
+    void stepTo(here, dir).then((to) => to && navigation.replace('Circuit', { ...to, dir }));
+  useEffect(() => {
+    const now: Stop = { id, example, remote: remoteId };
+    const st = stepsFrom(now);
+    if (st.next) warm(st.next);
+    if (st.prev) warm(st.prev);
+    if (nearEnd(now)) void fetchMore().then(() => setStepsSeen((n) => n + 1));
+  }, [id, example, remoteId]);
+
+  // A sideways swipe steps; the page follows the finger a little meanwhile. Not from the screen's
+  // edges: those are the phone's own back.
+  const { width } = useWindowDimensions();
+  const drag = useSharedValue(0);
+  const fromEdge = useSharedValue(false);
+  // Read when the swipe ends, which can be renders after the gesture was set up.
+  const latest = useRef({ steps, go });
+  latest.current = { steps, go };
+  const swipe = useCallback((dir: -1 | 1): void => {
+    const { steps: st, go: step } = latest.current;
+    if (dir < 0 ? st.prev : st.next || st.more) step(dir);
+  }, []);
+  const pan = usePanGesture({
+    enabled: steps.on,
+    activeOffsetX: [-20, 20],
+    failOffsetY: [-12, 12],
+    onBegin: (e) => {
+      'worklet';
+      fromEdge.value = e.absoluteX < 24 || e.absoluteX > width - 24;
+    },
+    onUpdate: (e) => {
+      'worklet';
+      if (!fromEdge.value) drag.value = e.translationX * 0.25;
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (!fromEdge.value && (Math.abs(e.translationX) > 70 || Math.abs(e.velocityX) > 700))
+        scheduleOnRN(swipe, e.translationX < 0 ? 1 : -1);
+      drag.value = withSpring(0, { damping: 20, stiffness: 240 });
+    },
+  });
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateX: drag.value }] }));
 
   const originalOf = useCallback(
     async (
@@ -185,7 +277,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       const r = await (remoteId ? getSharedInfo(remoteId) : getShared({ code })).catch(() => null);
       if (!r) return setMissing(true);
       const mineHere = r.owner === me ? await localOf(r.id) : null;
-      if (mineHere) return navigation.replace('Circuit', { id: mineHere.id });
+      if (mineHere) return navigation.replace('Circuit', { id: mineHere.id, remote: r.id, dir: 0 });
       setC({
         name: r.title,
         description: r.description,
@@ -231,6 +323,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <View style={[s.screen, { paddingTop: insets.top }]}>
         <View style={s.top}>
           <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
+          <View style={{ flex: 1 }} />
+          {steps.on && <Steps prev={!!steps.prev} next={!!steps.next || steps.more} go={go} />}
         </View>
         <Text style={s.note}>This circuit isn’t there any more, or isn’t shared</Text>
       </View>
@@ -366,111 +460,118 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         {mine && <IconButton icon="pencil" label="Edit" onPress={() => void editMine()} />}
         {menu.length > 0 && <IconButton icon="more" label="More" onPress={() => setMore(true)} />}
       </View>
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-        <View style={s.pic}>
-          {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
-        </View>
-        <Text style={s.h2}>{c.name}</Text>
-
-        {own ? (
-          <View style={s.maker}>
-            <Icon name={VISIBILITY[own.visibility].icon} color={C.ink2} />
-            <View>
-              <Text style={s.makerName}>{VISIBILITY[own.visibility].label}</Text>
-              <Text style={s.makerSub}>Changed {ago(own.changed)}</Text>
+      <GestureDetector gesture={pan}>
+        <Animated.View style={[{ flex: 1 }, follow]}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
+            <View style={s.pic}>
+              {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
             </View>
-          </View>
-        ) : shared ? (
-          <Pressable
-            style={s.maker}
-            disabled={!shared.maker}
-            onPress={() => shared.maker && navigation.push('Profile', { username: shared.maker.username })}
-          >
-            <Person part={shared.maker?.picture ?? 'NE555'} size={36} />
-            <View>
-              <Text style={s.makerName}>{shared.maker?.username ?? ''}</Text>
-              <Text style={s.makerSub}>Shared {ago(new Date(shared.created_at).getTime())}</Text>
-            </View>
-          </Pressable>
-        ) : (
-          <View style={s.maker}>
-            <Person part="NE555" size={36} />
-            <Text style={s.makerName}>From Bredbord</Text>
-          </View>
-        )}
+            <Text style={s.h2}>{c.name}</Text>
 
-        <View style={s.actions}>
-          <Button label="Play" icon="play" main onPress={play} />
-          {own ? (
-            <Button label="Share" icon="share" onPress={() => setSharing(true)} />
-          ) : mine ? null : (
-            <Button label="Remix" icon="remix" onPress={() => void remix()} />
-          )}
-          {shared && (
-            <>
-              <Button icon={isLiked ? 'heartf' : 'heart'} onPress={like} />
-              <Button icon="link" onPress={() => void copyShared()} />
-            </>
-          )}
-        </View>
-
-        {!!c.description && <Text style={s.about}>{c.description}</Text>}
-        {c.tags.length > 0 && (
-          <View style={s.tags}>
-            {c.tags.map((t) => (
-              <Chip key={t} label={t} />
-            ))}
-          </View>
-        )}
-
-        {parts.length > 0 && (
-          <>
-            <Text style={s.sec}>Parts</Text>
-            <View style={s.parts}>
-              {parts.map(([part, count]) => (
-                <View key={part} style={s.part}>
-                  <PartPicture id={part} width={64} />
-                  <Text style={s.partName} numberOfLines={1}>
-                    {partTitle(part)}
-                  </Text>
-                  <Text style={s.partCount}>{count}</Text>
+            <View style={s.byline}>
+              {own ? (
+                <View style={s.maker}>
+                  <Icon name={VISIBILITY[own.visibility].icon} color={C.ink2} />
+                  <View>
+                    <Text style={s.makerName}>{VISIBILITY[own.visibility].label}</Text>
+                    <Text style={s.makerSub}>Changed {ago(own.changed)}</Text>
+                  </View>
                 </View>
-              ))}
+              ) : shared ? (
+                <Pressable
+                  style={s.maker}
+                  disabled={!shared.maker}
+                  onPress={() => shared.maker && navigation.push('Profile', { username: shared.maker.username })}
+                >
+                  <Person part={shared.maker?.picture ?? 'NE555'} size={36} />
+                  <View>
+                    <Text style={s.makerName}>{shared.maker?.username ?? ''}</Text>
+                    <Text style={s.makerSub}>Shared {ago(new Date(shared.created_at).getTime())}</Text>
+                  </View>
+                </Pressable>
+              ) : (
+                <View style={s.maker}>
+                  <Person part="NE555" size={36} />
+                  <Text style={s.makerName}>From Bredbord</Text>
+                </View>
+              )}
+              {steps.on && <Steps prev={!!steps.prev} next={!!steps.next || steps.more} go={go} />}
             </View>
-          </>
-        )}
 
-        {shared && (
-          <Text style={s.sec}>
-            {likes === 1 ? 'Liked by 1 person' : `Liked by ${likes} people`}
-            {shared.remix_count > 0
-              ? `, remixed ${shared.remix_count === 1 ? 'once' : `${shared.remix_count} times`}`
-              : ''}
-          </Text>
-        )}
+            <View style={s.actions}>
+              <Button label="Play" icon="play" main onPress={play} />
+              {own ? (
+                <Button label="Share" icon="share" onPress={() => setSharing(true)} />
+              ) : mine ? null : (
+                <Button label="Remix" icon="remix" onPress={() => void remix()} />
+              )}
+              {shared && (
+                <>
+                  <Button icon={isLiked ? 'heartf' : 'heart'} onPress={like} />
+                  <Button icon="link" onPress={() => void copyShared()} />
+                </>
+              )}
+            </View>
 
-        {from && (
-          <>
-            <Text style={s.sec}>Remixed from</Text>
-            <Press
-              style={s.mini}
-              disabled={!from.open}
-              onPress={() => from.open?.()}
-              android_ripple={{ color: C.press }}
-            >
-              <View style={s.miniPic}>
-                {from.picture && <Image source={{ uri: from.picture }} style={s.picImage} />}
+            {!!c.description && <Text style={s.about}>{c.description}</Text>}
+            {c.tags.length > 0 && (
+              <View style={s.tags}>
+                {c.tags.map((t) => (
+                  <Chip key={t} label={t} />
+                ))}
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={s.miniName} numberOfLines={1}>
-                  {from.name}
-                </Text>
-                {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
-              </View>
-            </Press>
-          </>
-        )}
-      </ScrollView>
+            )}
+
+            {parts.length > 0 && (
+              <>
+                <Text style={s.sec}>Parts</Text>
+                <View style={s.parts}>
+                  {parts.map(([part, count]) => (
+                    <View key={part} style={s.part}>
+                      <PartPicture id={part} width={64} />
+                      <Text style={s.partName} numberOfLines={1}>
+                        {partTitle(part)}
+                      </Text>
+                      <Text style={s.partCount}>{count}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {shared && (
+              <Text style={s.sec}>
+                {likes === 1 ? 'Liked by 1 person' : `Liked by ${likes} people`}
+                {shared.remix_count > 0
+                  ? `, remixed ${shared.remix_count === 1 ? 'once' : `${shared.remix_count} times`}`
+                  : ''}
+              </Text>
+            )}
+
+            {from && (
+              <>
+                <Text style={s.sec}>Remixed from</Text>
+                <Press
+                  style={s.mini}
+                  disabled={!from.open}
+                  onPress={() => from.open?.()}
+                  android_ripple={{ color: C.press }}
+                >
+                  <View style={s.miniPic}>
+                    {from.picture && <Image source={{ uri: from.picture }} style={s.picImage} />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.miniName} numberOfLines={1}>
+                      {from.name}
+                    </Text>
+                    {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
+                  </View>
+                </Press>
+              </>
+            )}
+          </ScrollView>
+        </Animated.View>
+      </GestureDetector>
 
       {/* Drawn in the app's own layer: a Modal is a window of its own, which turned the status bar's icons white. */}
       {more && (
@@ -519,7 +620,21 @@ const s = StyleSheet.create({
   },
   picImage: { width: '100%', height: '100%' },
   h2: { fontFamily: F.medium, fontSize: 24, lineHeight: 29, color: C.ink, marginTop: 16 },
-  maker: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  byline: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12 },
+  maker: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  steps: { flexDirection: 'row', gap: 6 },
+  step: {
+    width: 40,
+    height: 40,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: C.line2,
+    backgroundColor: C.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  stepOff: { opacity: 0.35 },
   makerName: { fontFamily: F.regular, fontSize: 15, color: C.ink2 },
   makerSub: { fontFamily: F.regular, fontSize: 13, color: C.ink3 },
   actions: { flexDirection: 'row', gap: 8, marginTop: 16 },

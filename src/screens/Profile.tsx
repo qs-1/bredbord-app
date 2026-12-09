@@ -14,6 +14,7 @@ import type { Profile as Person, RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
 import { IconButton, LiftMenu, Person as Picture, useColumns, type CardProps, type MenuItem } from '../ui';
 import { SharedCard } from './Home';
+import { setTrail } from '../trail';
 
 type CardAt = { x: number; y: number; width: number; height: number };
 
@@ -96,7 +97,10 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
               item={item}
               width={cardWidth}
               noMaker
-              open={(to) => navigation.push('Circuit', to)}
+              open={(to) => {
+                setTrail((circuits ?? []).map((r) => ({ remote: r.id })));
+                navigation.push('Circuit', to);
+              }}
               onMenu={openMenu}
             />
           )}

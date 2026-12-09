@@ -35,7 +35,7 @@ import { autoTags, chipsOf, type PartCounts } from '../parts';
 import { Icon, Logo } from '../Px';
 import { mineMenu, sharedMenu } from '../menus';
 import { pictureUrl, supabase, type RemoteCircuit } from '../supabase';
-import { C, F } from '../theme';
+import { C, F, R } from '../theme';
 import {
   BottomSheet,
   Card,
@@ -56,6 +56,7 @@ type At = { x: number; y: number; width: number; height: number };
 const Pager = Animated.createAnimatedComponent(LegacyScrollView);
 import { ShareSheet } from '../ShareSheet';
 import { SignInSheet } from '../SignIn';
+import { setTrail } from '../trail';
 
 const TABS = ['Community', 'My circuits'] as const;
 
@@ -112,6 +113,7 @@ function MyCard({
     chips: chipsOf(info.parts),
     title: info.name,
     remix: !!info.remixOf,
+    shared: info.visibility === 'public',
     foot: ago(info.changed),
     width,
     onPress: () => onOpen(info),
@@ -246,6 +248,22 @@ function CommunityPage({
     [sort, picked, search],
   );
   useEffect(() => void load(0), [load]);
+
+  // A circuit opened from here steps through the examples, or through the feed and on into its later pages.
+  const openExample = (i: number): void => {
+    setTrail(EXAMPLES.map((_, n) => ({ example: n })));
+    open({ example: i });
+  };
+  const openShared = (to: { remote: string }): void => {
+    let next = page;
+    setTrail(
+      items.map((r) => ({ remote: r.id })),
+      more
+        ? async () => (await feed({ sort, tags: picked, search, page: ++next })).map((r) => ({ remote: r.id }))
+        : undefined,
+    );
+    open(to);
+  };
   useEffect(() => onLeftCommunity((gone) => setItems((now) => now.filter((r) => r.id !== gone))), []);
 
   const examples = (
@@ -259,7 +277,7 @@ function CommunityPage({
         contentContainerStyle={s.hrow}
       >
         {EXAMPLES.map((_, i) => (
-          <ExampleCard key={i} index={i} width={172} stamp={examplesStamp} onOpen={() => open({ example: i })} />
+          <ExampleCard key={i} index={i} width={172} stamp={examplesStamp} onOpen={() => openExample(i)} />
         ))}
       </LegacyScrollView>
     </>
@@ -277,7 +295,7 @@ function CommunityPage({
         contentContainerStyle={{ paddingBottom: bottom + 24 }}
         ListHeaderComponent={<Text style={s.section}>From Bredbord</Text>}
         renderItem={({ item }) => (
-          <ExampleCard index={item} width={cardWidth} stamp={examplesStamp} onOpen={() => open({ example: item })} />
+          <ExampleCard index={item} width={cardWidth} stamp={examplesStamp} onOpen={() => openExample(item)} />
         )}
       />
     );
@@ -321,7 +339,7 @@ function CommunityPage({
             <Text style={s.note}>{offline ? 'Community can’t be reached right now' : 'Nothing shared here yet'}</Text>
           )
         }
-        renderItem={({ item }) => <SharedCard item={item} width={cardWidth} open={open} onMenu={onMenu} />}
+        renderItem={({ item }) => <SharedCard item={item} width={cardWidth} open={openShared} onMenu={onMenu} />}
       />
 
       <BottomSheet open={filterOpen} onClose={() => setFilterOpen(false)}>
@@ -442,7 +460,13 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const filterCount = (sort === 'changed' ? 0 : 1) + tags.length;
 
   const tabWidth = width / TABS.length;
-  const openMine = useCallback((info: CircuitInfo) => navigation.navigate('Circuit', { id: info.id }), [navigation]);
+  const openMine = useCallback(
+    (info: CircuitInfo) => {
+      setTrail(shown.map((c) => ({ id: c.id })));
+      navigation.navigate('Circuit', { id: info.id });
+    },
+    [navigation, shown],
+  );
   const openMenu = useCallback(
     (info: CircuitInfo, card: CardProps, at: At) => setMenu({ items: mineMenu(info, navigation, openShare), card, at }),
     [navigation, openShare],
@@ -457,6 +481,17 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.head}>
         <Logo />
+        <View style={s.grow} />
+        <Press
+          style={s.newBtn}
+          onPress={() => void add()}
+          accessibilityRole="button"
+          accessibilityLabel="New circuit"
+          android_ripple={{ color: C.press }}
+        >
+          <Icon name="plus" color={C.ink} />
+          <Text style={s.newText}>New</Text>
+        </Press>
         <Pressable
           style={s.you}
           onPress={() =>
@@ -550,20 +585,12 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
             keyExtractor={(c) => c.id}
             numColumns={columns}
             columnWrapperStyle={s.gridRow}
-            contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 96 }}
+            contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 24 }}
             ListEmptyComponent={
               <Text style={s.note}>{circuits.length ? 'Nothing matches these filters' : 'No circuits yet'}</Text>
             }
             renderItem={({ item }) => <MyCard info={item} width={cardWidth} onOpen={openMine} onMenu={openMenu} />}
           />
-          <Pressable
-            style={[s.fab, { bottom: insets.bottom + 20 }]}
-            onPress={() => void add()}
-            accessibilityLabel="New circuit"
-            android_ripple={{ color: '#3a3733', borderless: true, radius: 28 }}
-          >
-            <Icon name="plus" color="#fff" />
-          </Pressable>
         </View>
       </Pager>
 
@@ -679,18 +706,20 @@ const s = StyleSheet.create({
   },
   gridRow: { gap: 12, paddingHorizontal: 16, marginBottom: 12 },
   note: { fontFamily: F.regular, fontSize: 15, color: C.ink3, padding: 24, textAlign: 'center' },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: C.ink,
+  grow: { flex: 1 },
+  newBtn: {
+    height: 36,
+    paddingHorizontal: 12,
+    marginRight: 6,
+    borderRadius: R.control,
+    borderWidth: 1,
+    borderColor: C.line2,
+    backgroundColor: C.card,
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 6,
-    overflow: 'hidden',
+    gap: 6,
   },
+  newText: { fontFamily: F.medium, fontSize: 14, color: C.ink },
   sheetLabel: {
     fontFamily: F.medium,
     fontSize: 13,

@@ -367,8 +367,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
 
   // A new circuit is kept once something is put on it; an example or someone's shared circuit
   // becomes the user's own as a remix of it.
+  // Kept as a remix, it's "Copy of …" unless it was renamed first, as Tinkercad does, so it's plainly
+  // the user's own and not the original.
   const keepExample = (doc: unknown): Promise<string> =>
-    freeName(titleNow.current).then((free) =>
+    freeName(!fresh && titleNow.current === name ? `Copy of ${name}` : titleNow.current).then((free) =>
       createCircuit(
         free,
         doc,
@@ -381,7 +383,11 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   : (sharedFrom.current?.description ?? ''),
               remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
             },
-      ).then((info) => info.id),
+      ).then((info) => {
+        titleNow.current = info.name;
+        setTitle(info.name);
+        return info.id;
+      }),
     );
 
   const [shareId, setShareId] = useState<string | null>(null);
@@ -712,6 +718,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           style={s.icon}
           onPress={framing ? cancelFraming : leave}
           android_ripple={{ color: C.press, borderless: true }}
+          accessibilityRole="button"
+          accessibilityLabel={framing ? 'Cancel' : 'Back'}
         >
           <Icon name="chevl" color={C.ink} />
         </Pressable>
@@ -797,11 +805,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           </Animated.View>
         )}
         <View style={s.view}>
-          <Pressable style={s.viewBtn} onPress={() => send({ type: 'top', on: !state.top })}>
+          <Pressable
+            style={s.viewBtn}
+            onPress={() => send({ type: 'top', on: !state.top })}
+            accessibilityRole="button"
+            accessibilityLabel={state.top ? 'See it in 3D' : 'See it from above'}
+          >
             <Icon name={state.top ? 'cube' : 'topview'} color={C.ink} />
           </Pressable>
           <View style={s.viewLine} />
-          <Pressable style={s.viewBtn} onPress={() => send({ type: 'fit' })}>
+          <Pressable
+            style={s.viewBtn}
+            onPress={() => send({ type: 'fit' })}
+            accessibilityRole="button"
+            accessibilityLabel="Fit the circuit to the screen"
+          >
             <Icon name="fit" color={C.ink} />
           </Pressable>
         </View>
@@ -932,6 +950,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   <Pressable
                     key={c}
                     style={[s.swatchBox, state.color === c && { borderColor: C.ink }]}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${c[0].toUpperCase()}${c.slice(1)} wire`}
+                    accessibilityState={{ checked: state.color === c }}
                     onPress={() => {
                       send({ type: 'color', color: c });
                       setColours(false);

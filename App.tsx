@@ -45,7 +45,11 @@ export type Screens = {
    * A circuit's page: one of the user's by `id`, a built-in `example`, or a shared one by its `remote`
    * id or a link's `code`.
    */
-  Circuit: { id?: string; example?: number; remote?: string; code?: string };
+  /**
+   * `dir`: stepped to from the one before (1) or after (-1) it in a list, so it slides in from that
+   * side; 0 is the same circuit put in place of itself (yours, opened from Community), so nothing moves.
+   */
+  Circuit: { id?: string; example?: number; remote?: string; code?: string; dir?: -1 | 0 | 1 };
   Edit: { id: string };
   You: undefined;
   About: undefined;
@@ -70,7 +74,14 @@ export default function App() {
           <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             <Stack.Screen name="Home" component={Home} />
             <Stack.Screen name="Workbench" component={Workbench} />
-            <Stack.Screen name="Circuit" component={Circuit} />
+            <Stack.Screen
+              name="Circuit"
+              component={Circuit}
+              options={({ route }) => ({
+                animation:
+                  route.params.dir === -1 ? 'slide_from_left' : route.params.dir === 0 ? 'none' : 'slide_from_right',
+              })}
+            />
             <Stack.Screen name="Edit" component={Edit} options={{ animation: 'slide_from_bottom' }} />
             <Stack.Screen name="You" component={You} />
             <Stack.Screen name="About" component={About} />
