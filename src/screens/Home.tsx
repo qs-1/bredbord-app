@@ -112,6 +112,7 @@ function MyCard({
     chips: chipsOf(info.parts),
     title: info.name,
     remix: !!info.remixOf,
+    shared: info.visibility === 'public',
     foot: ago(info.changed),
     width,
     onPress: () => onOpen(info),
