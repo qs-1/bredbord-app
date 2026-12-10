@@ -57,20 +57,21 @@ function signedIn(): { uid: string } | null {
   return supabase && session && profile ? { uid: session.user.id } : null;
 }
 
-// One save at a time per circuit. Sharing, leaving the desk and the timed sync can each ask at once;
-// two at once for a circuit not in the account yet each added it, so it was shared twice.
-const pushing = new Map<string, Promise<void>>();
+// One talk with the account at a time. Sharing, leaving the desk and the timed sync can each ask at
+// once: two saves of a circuit not in the account yet each added it, so it was shared twice; and a
+// read of the account's circuits while one was being added brought it down as a second copy.
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.catch(() => undefined).then(work);
+  queue = next;
+  return next;
+}
 
 /**
  * Saves one circuit to the account: its row, then its picture if that changed. Throws with the
  * reason when it couldn't. A circuit with nothing on it yet waits until it has something.
  */
-export function push(id: string): Promise<void> {
-  const next = (pushing.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => pushOne(id));
-  pushing.set(id, next);
-  void next.finally(() => pushing.get(id) === next && pushing.delete(id)).catch(() => undefined);
-  return next;
-}
+export const push = (id: string): Promise<void> => oneAtATime(() => pushOne(id));
 
 async function pushOne(id: string): Promise<void> {
   const me = signedIn();
@@ -297,8 +298,10 @@ export function syncNow(): Promise<void> {
       const me = signedIn();
       if (!me) break;
       try {
-        await flushGone(me.uid);
-        await pull(me.uid);
+        await oneAtATime(async () => {
+          await flushGone(me.uid);
+          await pull(me.uid);
+        });
         await pushChanged(me.uid);
       } catch {
         // Offline: it tries again in a while, and when the app comes back to the front.
