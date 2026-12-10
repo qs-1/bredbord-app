@@ -25,6 +25,7 @@ import {
   localOf,
   onCircuitsChange,
   pictureNow,
+  readCircuit,
   readPicture,
   savePicture,
   type CircuitInfo,
@@ -41,7 +42,7 @@ import {
   readExamplePicture,
 } from '../examples';
 import { PartPicture } from '../PartPicture';
-import { autoTags, isChip, partTitle, type PartCounts } from '../parts';
+import { autoTags, boardsOf, isChip, partTitle, type BoardCount, type PartCounts } from '../parts';
 import { Icon, type IconName } from '../Px';
 import { ShareSheet, VISIBILITY } from '../ShareSheet';
 import { SignInSheet } from '../SignIn';
@@ -161,6 +162,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const insets = useSafeAreaInsets();
   const account = useAccount();
   const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
+  /** Its boards, first in Parts, once its document is at hand (a shared one's is fetched only by Play). */
+  const [boards, setBoards] = useState<BoardCount[]>([]);
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
   const [isLiked, setIsLiked] = useState(false);
@@ -266,6 +269,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         info: null,
         remote: null,
       });
+      setBoards(boardsOf(await readExampleDoc(example)));
       return;
     }
     // One of the user's own, opened from Community, a profile or a link: the one on this phone, if it's here.
@@ -287,6 +291,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         info: null,
         remote: r,
       });
+      setBoards(boardsOf(r.doc));
       setLikes(r.like_count);
       setIsLiked(await liked(r.id));
       await originalOf(null, r.is_remix, r.remix_of);
@@ -303,6 +308,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       info,
       remote: null,
     });
+    setBoards(boardsOf(await readCircuit(info.id)));
     await originalOf(info.remixOf, !!info.remixOf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, example, remoteId, code, navigation, originalOf, account.session?.user.id]);
@@ -522,10 +528,19 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
               </View>
             )}
 
-            {parts.length > 0 && (
+            {parts.length + boards.length > 0 && (
               <>
                 <Text style={s.sec}>Parts</Text>
                 <View style={s.parts}>
+                  {boards.map((b) => (
+                    <View key={`board ${b.name}`} style={s.part}>
+                      <PartPicture id={b.picture} width={64} />
+                      <Text style={s.partName} numberOfLines={1}>
+                        {b.name}
+                      </Text>
+                      <Text style={s.partCount}>{b.count}</Text>
+                    </View>
+                  ))}
                   {parts.map(([part, count]) => (
                     <View key={part} style={s.part}>
                       <PartPicture id={part} width={64} />

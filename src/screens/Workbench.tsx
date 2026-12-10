@@ -103,6 +103,10 @@ interface DeskState {
   knob?: number | null;
   /** How many probes are on the desk. */
   probes?: number;
+  /** How many notes are on the board, whether they're showing, and whether Note waits for a hole to be tapped. */
+  notes?: number;
+  notesShown?: boolean;
+  note?: boolean;
   /** The one selected memory chip's bytes, a 6502's registers, and whether Code writes into it. */
   memory?: DeskMemory | null;
   cpu?: DeskCpu | null;
@@ -1207,6 +1211,17 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         top={insets.top + 52}
         onClose={() => setMenuOpen(false)}
         onHelp={() => setHelpOpen(true)}
+        toggles={
+          state.notes
+            ? [
+                {
+                  label: 'Hide notes',
+                  on: state.notesShown === false,
+                  flip: () => send({ type: 'notes', on: state.notesShown === false }),
+                },
+              ]
+            : []
+        }
         groups={[
           [
             { label: 'Share', icon: 'share', onPress: () => void share() },
@@ -1275,6 +1290,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               <Text style={[s.toolText, colours && { color: C.ink }]}>Colour</Text>
             </View>
           </Pressable>
+          <Tool
+            icon="note"
+            label="Note"
+            on={!!state.note}
+            onPress={() => {
+              lowerParts();
+              send({ type: state.note ? 'cancel' : 'note' });
+            }}
+          />
           <Tool
             icon="marquee"
             label="Select"

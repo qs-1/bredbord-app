@@ -20,6 +20,7 @@ export function DeskMenu({
   open,
   top,
   groups,
+  toggles: desk = [],
   onHelp,
   onClose,
 }: {
@@ -28,6 +29,8 @@ export function DeskMenu({
   top: number;
   /** Actions, a line between each group. */
   groups: DeskAction[][];
+  /** Switches for this circuit on the desk (Hide notes), above the settings. */
+  toggles?: { label: string; on: boolean; flip: () => void }[];
   onHelp: () => void;
   onClose: () => void;
 }) {
@@ -46,6 +49,7 @@ export function DeskMenu({
   };
   // Settings stay open, so several can be changed in one go.
   const toggles: { label: string; on: boolean; flip: () => void }[] = [
+    ...desk,
     { label: 'Snap boards into line', on: settings.snapping, flip: () => setSetting('snapping', !settings.snapping) },
     {
       label: 'Magnifier while placing',

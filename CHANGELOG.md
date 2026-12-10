@@ -2,6 +2,12 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.1.9
+
+- Notes on the board
+- Deleted: deleted circuits stay for 30 days
+- Breadboards in a circuit's parts list
+
 ## 0.1.8
 
 - SR latch example

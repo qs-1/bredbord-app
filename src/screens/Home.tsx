@@ -19,7 +19,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { useAccount } from '../account';
-import { freeName, listCircuits, onCircuitsChange, pictureNow, readPicture, type CircuitInfo } from '../circuits';
+import {
+  BIN_DAYS,
+  freeName,
+  listBin,
+  listCircuits,
+  onCircuitsChange,
+  pictureNow,
+  readPicture,
+  type Binned,
+  type CircuitInfo,
+} from '../circuits';
 import { feed, onLeftCommunity, type FeedSort } from '../community';
 import { syncNow } from '../sync';
 import {
@@ -33,7 +43,7 @@ import {
 import { ExampleMaker } from '../ExampleMaker';
 import { autoTags, chipsOf, type PartCounts } from '../parts';
 import { Icon, Logo } from '../Px';
-import { mineMenu, sharedMenu } from '../menus';
+import { askRestore, binMenu, mineMenu, sharedMenu } from '../menus';
 import { pictureUrl, supabase, type RemoteCircuit } from '../supabase';
 import { C, F, R } from '../theme';
 import {
@@ -117,6 +127,37 @@ function MyCard({
     foot: ago(info.changed),
     width,
     onPress: () => onOpen(info),
+  };
+  return <Card {...card} onLongPress={(at) => onMenu(info, card, at)} />;
+}
+
+/** "today", "yesterday", "3 days ago". */
+function daysAgo(time: number): string {
+  const days = Math.floor((Date.now() - time) / 86400000);
+  return days < 1 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
+/** A deleted circuit: a tap asks whether to restore it; held, its menu (Restore, Delete forever). */
+function BinCard({
+  item,
+  width,
+  onMenu,
+}: {
+  item: Binned;
+  width: number;
+  onMenu: (info: CircuitInfo, card: CardProps, at: At) => void;
+}) {
+  const { info } = item;
+  const picture = usePicture(() => readPicture(info.id), `${info.id}:${info.picture}`, pictureNow(info.id));
+  const left = Math.max(1, BIN_DAYS - Math.floor((Date.now() - item.deleted) / 86400000));
+  const card: CardProps = {
+    picture,
+    chips: chipsOf(info.parts),
+    title: info.name,
+    remix: !!info.remixOf,
+    foot: `Deleted ${daysAgo(item.deleted)} · gone in ${left} ${left === 1 ? 'day' : 'days'}`,
+    width,
+    onPress: () => askRestore(info),
   };
   return <Card {...card} onLongPress={(at) => onMenu(info, card, at)} />;
 }
@@ -398,6 +439,7 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const x = useRef(new Animated.Value(0)).current;
   const [tab, setTab] = useState(0);
   const [circuits, setCircuits] = useState<CircuitInfo[]>([]);
+  const [binned, setBinned] = useState<Binned[]>([]);
   const [examplesStamp, setExamplesStamp] = useState(0);
   const [pulling, setPulling] = useState(false);
   const [sharing, setSharing] = useState<string | null>(null);
@@ -415,9 +457,15 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const account = useAccount();
   // Signed in (or with something online), circuits can be filtered by who can open them.
   const online = !!account.profile || circuits.some((c) => c.visibility !== 'me');
-  const QUICK = online ? ['All', 'Public', 'Private link', 'Only me', 'Remixes'] : ['All', 'Remixes'];
+  const QUICK = online
+    ? ['All', 'Public', 'Private link', 'Only me', 'Remixes', 'Deleted']
+    : ['All', 'Remixes', 'Deleted'];
+  const inBin = QUICK[quick] === 'Deleted';
 
-  const refresh = useCallback(() => void listCircuits().then(setCircuits), []);
+  const refresh = useCallback(() => {
+    void listCircuits().then(setCircuits);
+    void listBin().then(setBinned);
+  }, []);
   useEffect(() => {
     refresh();
     return onCircuitsChange(refresh);
@@ -461,6 +509,10 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const openMenu = useCallback(
     (info: CircuitInfo, card: CardProps, at: At) => setMenu({ items: mineMenu(info, navigation, openShare), card, at }),
     [navigation, openShare],
+  );
+  const openBinMenu = useCallback(
+    (info: CircuitInfo, card: CardProps, at: At) => setMenu({ items: binMenu(info), card, at }),
+    [],
   );
   const openSharedMenu = useCallback(
     (item: RemoteCircuit, card: CardProps, at: At) =>
@@ -572,15 +624,34 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
                   }
                 : undefined
             }
-            data={shown}
-            keyExtractor={(c) => c.id}
+            data={inBin ? binned : (shown as (CircuitInfo | Binned)[])}
+            keyExtractor={(c: CircuitInfo | Binned) => ('info' in c ? c.info.id : c.id)}
             numColumns={columns}
             columnWrapperStyle={s.gridRow}
             contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 24 }}
-            ListEmptyComponent={
-              <Text style={s.note}>{circuits.length ? 'Nothing matches these filters' : 'No circuits yet'}</Text>
+            ListHeaderComponent={
+              inBin && binned.length ? (
+                <Text style={s.binNote}>
+                  Deleted circuits stay on this phone for {BIN_DAYS} days, then they’re gone for good.
+                </Text>
+              ) : undefined
             }
-            renderItem={({ item }) => <MyCard info={item} width={cardWidth} onOpen={openMine} onMenu={openMenu} />}
+            ListEmptyComponent={
+              <Text style={s.note}>
+                {inBin
+                  ? `Nothing deleted. Deleted circuits stay here for ${BIN_DAYS} days`
+                  : circuits.length
+                    ? 'Nothing matches these filters'
+                    : 'No circuits yet'}
+              </Text>
+            }
+            renderItem={({ item }: { item: CircuitInfo | Binned }) =>
+              'info' in item ? (
+                <BinCard item={item} width={cardWidth} onMenu={openBinMenu} />
+              ) : (
+                <MyCard info={item} width={cardWidth} onOpen={openMine} onMenu={openMenu} />
+              )
+            }
           />
         </View>
       </Pager>
@@ -697,6 +768,7 @@ const s = StyleSheet.create({
   },
   gridRow: { gap: 12, paddingHorizontal: 16, marginBottom: 12 },
   note: { fontFamily: F.regular, fontSize: 15, color: C.ink3, padding: 24, textAlign: 'center' },
+  binNote: { fontFamily: F.regular, fontSize: 13, color: C.ink3, paddingHorizontal: 16, paddingBottom: 12 },
   grow: { flex: 1 },
   newBtn: {
     height: 36,

@@ -71,6 +71,8 @@ export function docHash(doc: unknown): string {
 const LIST = 'circuits/list';
 /** Circuits deleted here whose account copies are still to be deleted (when back online). */
 const GONE = 'circuits/gone';
+/** Deleted circuits, kept on this phone for BIN_DAYS (their documents and pictures stay where they were). */
+const BIN = 'circuits/bin';
 const docKey = (id: string): string => `circuits/doc/${id}`;
 const pictureKey = (id: string): string => `circuits/picture/${id}`;
 
@@ -256,11 +258,90 @@ export async function readPicture(id: string): Promise<string | null> {
   return read;
 }
 
-/** Deletes it from the phone; its account copy, if it has one, is deleted by sync.ts (now, or once online). */
+/**
+ * Moves it to Deleted, on this phone for BIN_DAYS; its account copy, if it has one, is deleted by
+ * sync.ts (now, or once online), so a shared one's link stops working at once.
+ */
 export async function deleteCircuit(id: string): Promise<void> {
   const c = await getCircuit(id);
-  if (c?.remote) await setGone([...(await readGone()), c.remote]);
-  await dropCircuit(id);
+  if (!c) return;
+  if (c.remote) await setGone([...(await readGone()), c.remote]);
+  await writeBin([...(await bin()).filter((b) => b.info.id !== id), { info: c, deleted: Date.now() }]);
+  await writeList((await all()).filter((x) => x.id !== id));
+}
+
+// ---------- Deleted ----------
+
+/** How long a deleted circuit stays in Deleted. */
+export const BIN_DAYS = 30;
+
+export interface Binned {
+  info: CircuitInfo;
+  /** When it was deleted. */
+  deleted: number;
+}
+
+let binCache: Binned[] | null = null;
+
+async function bin(): Promise<Binned[]> {
+  if (!binCache) {
+    try {
+      binCache = JSON.parse((await AsyncStorage.getItem(BIN)) ?? '[]') as Binned[];
+    } catch {
+      binCache = [];
+    }
+  }
+  return binCache;
+}
+
+async function writeBin(list: Binned[]): Promise<void> {
+  binCache = list;
+  await AsyncStorage.setItem(BIN, JSON.stringify(list));
+  tell();
+}
+
+/** The signed-in account's (or the phone's) deleted circuits, last deleted first; old ones go for good. */
+export async function listBin(): Promise<Binned[]> {
+  await ownerReady;
+  const all = await bin();
+  const cutoff = Date.now() - BIN_DAYS * 24 * 60 * 60 * 1000;
+  const old = all.filter((b) => b.deleted < cutoff);
+  if (old.length) {
+    await AsyncStorage.multiRemove(old.flatMap((b) => [docKey(b.info.id), pictureKey(b.info.id)]));
+    await writeBin(all.filter((b) => b.deleted >= cutoff));
+  }
+  return (binCache ?? [])
+    .filter((b) => b.info.owner === owner)
+    .sort((a, b) => b.deleted - a.deleted);
+}
+
+/**
+ * Back in My circuits, private: its account copy was deleted with it, so it goes up again as a new
+ * one (a shared one gets a new link, without its likes).
+ */
+export async function restoreCircuit(id: string): Promise<CircuitInfo | null> {
+  const from = (await bin()).find((b) => b.info.id === id);
+  if (!from) return null;
+  const back: CircuitInfo = {
+    ...from.info,
+    visibility: 'me',
+    remote: null,
+    synced: null,
+    base: undefined,
+    pictureUp: 0,
+    dirty: true,
+    rev: from.info.rev + 1,
+  };
+  await writeBin((await bin()).filter((b) => b.info.id !== id));
+  await writeList([...(await all()), back]);
+  return back;
+}
+
+/** Gone for good: out of Deleted, with its document and picture. */
+export async function deleteForever(id: string): Promise<void> {
+  await AsyncStorage.multiRemove([docKey(id), pictureKey(id)]);
+  pictures.delete(id);
+  await writeBin((await bin()).filter((b) => b.info.id !== id));
 }
 
 async function dropCircuit(id: string): Promise<void> {
@@ -306,8 +387,11 @@ export async function markSynced(
   );
 }
 
-/** Circuits made while signed out join the account that signs in. */
+/** Circuits made while signed out join the account that signs in, deleted ones too. */
 export async function adopt(account: string): Promise<void> {
+  const binned = await bin();
+  if (binned.some((b) => b.info.owner === null))
+    await writeBin(binned.map((b) => (b.info.owner === null ? { ...b, info: { ...b.info, owner: account } } : b)));
   const list = await all();
   if (!list.some((c) => c.owner === null)) return;
   await writeList(list.map((c) => (c.owner === null ? { ...c, owner: account, dirty: true, rev: c.rev + 1 } : c)));
@@ -316,6 +400,7 @@ export async function adopt(account: string): Promise<void> {
 /** The account was deleted: its circuits go from the phone too. */
 export async function forgetAccount(account: string): Promise<void> {
   for (const c of await all()) if (c.owner === account) await dropCircuit(c.id);
+  for (const b of await bin()) if (b.info.owner === account) await deleteForever(b.info.id);
   await setGone((await readGone()).filter((g) => g.owner !== account));
 }
 
