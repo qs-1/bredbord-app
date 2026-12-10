@@ -1,7 +1,10 @@
 // Keeps the signed-in account's circuits and the phone's in step. Every circuit of the account is
 // saved there (private ones as 'private', seen by nobody else), so signing in on another phone brings
 // them all back. Changes go up a few seconds after they're made; the account's copies come down when
-// the person signs in, the app comes back to the front, or My circuits is pulled down.
+// the person signs in, the app comes back to the front, or My circuits is pulled down; when the
+// account can't be reached, changes try again every half minute. A circuit changed on the phone and
+// not yet saved keeps the phone's version; if the account's copy was changed on another device
+// meanwhile, that version is kept as a private copy first, so neither is lost.
 //
 // Signing in: circuits made while signed out join the account. Signing out: they stay on the phone,
 // out of sight, until that account signs in again.
@@ -10,6 +13,9 @@ import { getAccount, onAccountChange, type Account } from './account';
 import {
   adopt,
   allCircuits,
+  createCircuit,
+  docHash,
+  freeName,
   dropDeletedElsewhere,
   fromAccount,
   getCircuit,
@@ -89,15 +95,38 @@ async function pushOne(id: string): Promise<void> {
   let remote = info.remote?.owner === me.uid ? info.remote : null;
   let stamp = '';
   if (remote) {
-    let { data, error } = await sb.from('circuits').update(writeFields).eq('id', remote.id).select('updated_at');
-    if (missingPictureCustomColumn(error)) {
-      pictureCustomColumnMissing = true;
-      ({ data, error } = await sb.from('circuits').update(fields).eq('id', remote.id).select('updated_at'));
+    const id = remote.id;
+    // Only over the copy this phone last saw (`only`); anything else changed it since (another
+    // device, or just a like): look before writing over it.
+    const update = (only: string | null) => {
+      const write = (f: typeof fields) => {
+        const q = sb.from('circuits').update(f).eq('id', id);
+        return (only ? q.eq('updated_at', only) : q).select('updated_at');
+      };
+      return write(writeFields).then((r) => {
+        if (!missingPictureCustomColumn(r.error)) return r;
+        pictureCustomColumnMissing = true;
+        return write(fields);
+      });
+    };
+    const first = await update(info.synced);
+    if (first.error) throw first.error;
+    if (first.data?.length) stamp = first.data[0].updated_at as string;
+    else {
+      const there = await sb.from('circuits').select('title, doc').eq('id', id).maybeSingle();
+      if (there.error) throw there.error;
+      // Deleted from the account elsewhere while it was changed here: it goes back up as new.
+      if (!there.data) remote = null;
+      else {
+        // Changed on another device too: that version is kept as a copy, then this one goes up.
+        if (info.base && docHash(there.data.doc) !== info.base)
+          await keepTheirs(there.data.title as string, there.data.doc);
+        const again = await update(null);
+        if (again.error) throw again.error;
+        if (again.data?.length) stamp = again.data[0].updated_at as string;
+        else remote = null;
+      }
     }
-    if (error) throw error;
-    // Deleted from the account elsewhere while it was changed here: it goes back up as new.
-    if (data?.length) stamp = data[0].updated_at as string;
-    else remote = null;
   }
   if (!remote) {
     let { data, error } = await sb
@@ -141,7 +170,15 @@ async function pushOne(id: string): Promise<void> {
       }
     }
   }
-  await markSynced(id, rev, { remote, synced: stamp, pictureUp });
+  await markSynced(id, rev, { remote, synced: stamp, pictureUp, base: docHash(doc) });
+}
+
+/** Another device's version of a circuit, kept beside it as a private copy before this one goes up. */
+async function keepTheirs(title: string, doc: unknown): Promise<void> {
+  const name = await freeName(`${title} (other device)`);
+  const named = doc && typeof doc === 'object' ? { ...(doc as object), name } : doc;
+  await createCircuit(name, named);
+  note(`Also changed on another device. That version is kept as “${name}”`);
 }
 
 /** Deletes from the account the circuits deleted on this phone. */
@@ -218,6 +255,7 @@ async function pull(uid: string): Promise<void> {
       remixOf,
       remote: { id: r.id as string, code: r.link_code as string, owner: uid },
       synced: r.updated_at as string,
+      base: docHash(full.doc),
       owner: uid,
       pictureCustom: pictureCustomColumnMissing ? (here?.pictureCustom ?? false) : r.picture_custom === true,
       doc: full.doc,
@@ -235,8 +273,10 @@ async function pushChanged(uid: string): Promise<void> {
       await push(c.id);
     } catch (e) {
       // A limit or a rule said no: say so once; being offline just waits for next time.
-      const text = e instanceof Error ? e.message : '';
+      const text = e instanceof Error ? e.message : ((e as { message?: string })?.message ?? '');
       if (/Too many|most circuits/.test(text)) note(text);
+      // Couldn't reach the account: try again in a while, not only at the next change.
+      else pushSoon(30000);
       return;
     }
   }
@@ -261,7 +301,8 @@ export function syncNow(): Promise<void> {
         await pull(me.uid);
         await pushChanged(me.uid);
       } catch {
-        // Offline: it catches up next time.
+        // Offline: it tries again in a while, and when the app comes back to the front.
+        pushSoon(30000);
       }
     } while (again);
   })().finally(() => {
@@ -272,12 +313,12 @@ export function syncNow(): Promise<void> {
 
 // Changes go up a few seconds after the last one, not at every step of building.
 let timer: ReturnType<typeof setTimeout> | undefined;
-function pushSoon(): void {
+function pushSoon(wait = 6000): void {
   clearTimeout(timer);
   timer = setTimeout(() => {
     const me = signedIn();
     if (me && !running) void pushChanged(me.uid).catch(() => undefined);
-  }, 6000);
+  }, wait);
 }
 
 /** After a circuit changed and the person is done with it for now (leaving the desk): up at once. */

@@ -136,16 +136,7 @@ function ExampleCard({
   const [parts, setParts] = useState<PartCounts>(() => examplePartsNow(index) ?? {});
   useEffect(() => void exampleParts(index).then(setParts), [index, stamp]);
   const e = EXAMPLES[index];
-  return (
-    <Card
-      picture={picture}
-      chips={chipsOf(parts)}
-      title={e.name}
-      description={e.description}
-      width={width}
-      onPress={onOpen}
-    />
-  );
+  return <Card picture={picture} chips={chipsOf(parts)} title={e.name} width={width} onPress={onOpen} />;
 }
 
 // ---------- Community ----------
