@@ -1,12 +1,21 @@
 // What a card's long-press menu offers, wherever the card is: one of the user's own (Play, Edit, Share,
-// Duplicate, Delete) or one someone shared (Play, Remix, Copy link, Report).
+// Duplicate, Delete), a deleted one (Restore, Delete forever) or one someone shared (Play, Remix, Copy
+// link, Report).
 
 import * as Clipboard from 'expo-clipboard';
 import { alert, note } from './dialog';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { Screens } from '../App';
 import { getAccount } from './account';
-import { duplicateCircuit, localOf, type CircuitInfo } from './circuits';
+import {
+  BIN_DAYS,
+  deleteForever,
+  duplicateCircuit,
+  localOf,
+  restoreCircuit,
+  type CircuitInfo,
+} from './circuits';
+import { syncNow } from './sync';
 import { remixShared, removeCircuit, report } from './community';
 import { linkFor, type RemoteCircuit } from './supabase';
 import type { MenuItem } from './ui';
@@ -21,7 +30,9 @@ const toast = (text: string): void => note(text);
 export function confirmDelete(info: CircuitInfo, done?: () => void): void {
   alert(
     `Delete ${info.name}?`,
-    info.remote ? 'It’s taken offline too. This can’t be undone.' : 'This can’t be undone.',
+    `It stays in Deleted, in My circuits, for ${BIN_DAYS} days${
+      info.remote && info.visibility !== 'me' ? '. Its link stops working now, and likes don’t come back with it.' : '.'
+    }`,
     [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -29,11 +40,44 @@ export function confirmDelete(info: CircuitInfo, done?: () => void): void {
         style: 'destructive',
         onPress: () =>
           void removeCircuit(info.id)
-            .then(() => done?.())
+            .then(() => {
+              toast('Moved to Deleted');
+              done?.();
+            })
             .catch(() => toast('It couldn’t be taken offline. Try again when you’re online')),
       },
     ],
   );
+}
+
+/** A deleted circuit: back to My circuits, or gone for good. */
+export function binMenu(info: CircuitInfo): MenuItem[] {
+  return [
+    { label: 'Restore', icon: 'undo', onPress: () => void restore(info) },
+    { label: 'Delete forever', icon: 'trash', bad: true, onPress: () => askForever(info) },
+  ];
+}
+
+async function restore(info: CircuitInfo): Promise<void> {
+  await restoreCircuit(info.id);
+  toast(`“${info.name}” is back in My circuits`);
+  void syncNow();
+}
+
+export function askForever(info: CircuitInfo): void {
+  alert(`Delete ${info.name} forever?`, 'It can’t be brought back.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete forever', style: 'destructive', onPress: () => void deleteForever(info.id) },
+  ]);
+}
+
+/** A tap on a deleted circuit's card. */
+export function askRestore(info: CircuitInfo): void {
+  alert(info.name, 'Back to My circuits, as a private circuit?', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Delete forever', style: 'destructive', onPress: () => askForever(info) },
+    { text: 'Restore', onPress: () => void restore(info) },
+  ]);
 }
 
 /** Opens the Share sheet for one of the user's circuits. */
