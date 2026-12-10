@@ -2,6 +2,11 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.1.6
+
+- Circuits changed on two devices keep both versions
+- Fixes
+
 ## 0.1.5
 
 - ⋯ menu on the desk: Share, Edit details, Save and open files, settings
