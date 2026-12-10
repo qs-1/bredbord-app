@@ -24,6 +24,7 @@ import { C, F } from '../theme';
 import { BottomSheet, Button, Group, IconButton, Person, Row, SheetHead, Tick } from '../ui';
 import { SignInSheet } from '../SignIn';
 import { TEST_BUILD, TEST_COMMIT } from '../test-build';
+import { useUpdate } from '../update';
 
 export const LINKS = {
   website: 'https://bredbord.vercel.app/',
@@ -36,6 +37,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
   const set = useSettings();
   const [signIn, setSignIn] = useState(false);
   const account = useAccount();
+  const update = useUpdate();
   const me = account.profile;
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
@@ -146,7 +148,13 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         <Group label="Bredbord">
           <Row first label="About Bredbord" chevron onPress={() => navigation.navigate('About')} />
           <Row label="Report a problem" chevron onPress={() => void Linking.openURL(LINKS.issues)} />
-          <Row label="Version" value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version} />
+          <Row
+            label="Version"
+            value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version}
+            sub={update ? `${update.version} is out` : undefined}
+            chevron={!!update}
+            onPress={update ? () => void Linking.openURL(update.url) : undefined}
+          />
         </Group>
 
         {account.session && (

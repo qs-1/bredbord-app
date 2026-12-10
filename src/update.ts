@@ -1,0 +1,95 @@
+// Whether a newer Bredbord is out on GitHub Releases, shown quietly on the Version row in Settings
+// and nowhere else: no pop-ups, no badges. Asked at most twice a day, the answer kept on the phone;
+// with no network it says nothing.
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { expo } from '../app.json';
+
+const PAGE = 'https://github.com/qs-1/bredbord-app/releases/latest';
+const LATEST = 'https://api.github.com/repos/qs-1/bredbord-app/releases/latest';
+const KEY = 'update';
+const EVERY = 12 * 60 * 60 * 1000;
+
+export interface Update {
+  /** The newer version, e.g. "0.1.8". */
+  version: string;
+  /** Its release page, with what's new and the APK. */
+  url: string;
+}
+
+interface Kept {
+  checkedAt: number;
+  version: string;
+  url: string;
+}
+
+/** True when version a is newer than b ("0.1.10" is newer than "0.1.9"). */
+export function newer(a: string, b: string): boolean {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (d) return d > 0;
+  }
+  return false;
+}
+
+function asUpdate(kept: Kept | null): Update | null {
+  return kept && newer(kept.version, expo.version) ? { version: kept.version, url: kept.url } : null;
+}
+
+async function check(): Promise<Update | null> {
+  let kept: Kept | null = null;
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    if (raw) kept = JSON.parse(raw) as Kept;
+  } catch {
+    // Nothing kept: ask.
+  }
+  if (kept && Date.now() - kept.checkedAt < EVERY) return asUpdate(kept);
+  const found = (await fromPage()) ?? (await fromApi());
+  if (found) {
+    kept = { checkedAt: Date.now(), ...found };
+    void AsyncStorage.setItem(KEY, JSON.stringify(kept)).catch(() => undefined);
+  }
+  return asUpdate(kept);
+}
+
+type Found = { version: string; url: string };
+
+/** The releases page sends .../releases/latest on to .../releases/tag/v0.1.8: no rate limit. */
+async function fromPage(): Promise<Found | null> {
+  try {
+    const res = await fetch(PAGE, { method: 'HEAD' });
+    const m = /\/releases\/tag\/v?([\d.]+)$/.exec(res.url);
+    return m ? { version: m[1], url: res.url } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** GitHub's API: 60 asks an hour per network, so only when the page didn't say. */
+async function fromApi(): Promise<Found | null> {
+  try {
+    const res = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { tag_name?: string; html_url?: string };
+    if (!json.tag_name || !json.html_url) return null;
+    return { version: json.tag_name.replace(/^v/, ''), url: json.html_url };
+  } catch {
+    return null;
+  }
+}
+
+/** A newer version, if one is out; null otherwise, or until the answer is known. */
+export function useUpdate(): Update | null {
+  const [update, setUpdate] = useState<Update | null>(null);
+  useEffect(() => {
+    let live = true;
+    void check().then((u) => live && setUpdate(u));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return update;
+}
