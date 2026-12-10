@@ -40,6 +40,32 @@ export interface CircuitInfo {
   synced: string | null;
   /** The `picture` stamp last saved to the account. */
   pictureUp: number;
+  /**
+   * docHash of the circuit as it was when the phone and the account last matched. updated_at moves
+   * for likes and remixes too, so this is what tells a real change made on another device.
+   */
+  base?: string;
+}
+
+/**
+ * A short fingerprint of a circuit's document, the same however its keys are ordered (the database
+ * hands JSON back with its keys reordered). The same as the website's, in src/app/circuits.ts.
+ */
+export function docHash(doc: unknown): string {
+  const canon = (v: unknown): string =>
+    Array.isArray(v)
+      ? `[${v.map(canon).join(',')}]`
+      : v && typeof v === 'object'
+        ? `{${Object.keys(v)
+            .filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+            .sort()
+            .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+            .join(',')}}`
+        : (JSON.stringify(v) ?? 'null');
+  const text = canon(doc);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return `${(h >>> 0).toString(36)}.${text.length}`;
 }
 
 const LIST = 'circuits/list';
@@ -261,7 +287,7 @@ export async function setGone(list: Gone[]): Promise<void> {
 export async function markSynced(
   id: string,
   rev: number,
-  done: Pick<CircuitInfo, 'remote' | 'synced'> & { pictureUp?: number },
+  done: Pick<CircuitInfo, 'remote' | 'synced' | 'base'> & { pictureUp?: number },
 ): Promise<void> {
   const list = await all();
   await writeList(
@@ -271,6 +297,7 @@ export async function markSynced(
             ...c,
             remote: done.remote,
             synced: done.synced,
+            base: done.base ?? c.base,
             pictureUp: done.pictureUp ?? c.pictureUp,
             dirty: c.rev !== rev,
           }
@@ -300,7 +327,16 @@ export async function fromAccount(
   id: string | null,
   data: Pick<
     CircuitInfo,
-    'name' | 'description' | 'tags' | 'visibility' | 'remixOf' | 'remote' | 'synced' | 'owner' | 'pictureCustom'
+    | 'name'
+    | 'description'
+    | 'tags'
+    | 'visibility'
+    | 'remixOf'
+    | 'remote'
+    | 'synced'
+    | 'base'
+    | 'owner'
+    | 'pictureCustom'
   > & {
     doc: unknown;
     picture: string | null;
