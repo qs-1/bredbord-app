@@ -84,7 +84,7 @@ function shownNow(p: Screens['Circuit']): Shown | null {
     const picture = examplePictureNow(p.example) ?? null;
     return {
       name: e.name,
-      description: e.description,
+      description: '',
       tags: autoTags(parts),
       parts,
       picture,
@@ -259,7 +259,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       const parts = examplePartsNow(example) ?? (await exampleParts(example));
       setC({
         name: e.name,
-        description: e.description,
+        description: '',
         tags: autoTags(parts),
         parts,
         picture: examplePictureNow(example) ?? (await readExamplePicture(example)),

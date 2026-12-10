@@ -377,10 +377,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         fresh
           ? {}
           : {
-              description:
-                example !== undefined
-                  ? (EXAMPLES[example]?.description ?? '')
-                  : (sharedFrom.current?.description ?? ''),
+              description: example !== undefined ? '' : (sharedFrom.current?.description ?? ''),
               remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
             },
       ).then((info) => {

@@ -4,12 +4,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { partsOf, type PartCounts } from './parts';
 
-export const EXAMPLES: { name: string; description: string }[] = [
-  { name: 'NAND gate', description: 'Two buttons, one gate, one LED. The place to start' },
-  { name: '555 clock', description: 'A blinking LED from the classic timer chip' },
-  { name: '4-bit counter', description: 'Counts to fifteen in binary, then starts again' },
-  { name: '4-bit register', description: 'Holds a number until it is told to change' },
-  { name: '8-bit computer clock', description: 'Free running, or one step at a time' },
+export const EXAMPLES: { name: string }[] = [
+  { name: 'NAND gate' },
+  { name: '555 clock' },
+  { name: '4-bit counter' },
+  { name: '4-bit register' },
+  { name: '8-bit computer clock' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
