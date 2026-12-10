@@ -10,6 +10,7 @@ export const EXAMPLES: { name: string }[] = [
   { name: '4-bit counter' },
   { name: '4-bit register' },
   { name: '8-bit computer clock' },
+  { name: 'SR latch' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
