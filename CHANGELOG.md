@@ -2,6 +2,10 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.1.7
+
+- Fixes duplicate circuits when syncing
+
 ## 0.1.6
 
 - Circuits changed on two devices keep both versions
