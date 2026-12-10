@@ -2,6 +2,11 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.1.8
+
+- SR latch example
+- Settings says when a newer version is out
+
 ## 0.1.7
 
 - Fixes duplicate circuits when syncing
