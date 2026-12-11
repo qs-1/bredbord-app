@@ -45,7 +45,7 @@ import { autoTags, chipsOf, type PartCounts } from '../parts';
 import { Icon, Logo } from '../Px';
 import { askRestore, binMenu, mineMenu, sharedMenu } from '../menus';
 import { pictureUrl, supabase, type RemoteCircuit } from '../supabase';
-import { C, F, R } from '../theme';
+import { C, F } from '../theme';
 import {
   BottomSheet,
   Card,
@@ -524,17 +524,6 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
     <View style={[s.screen, { paddingTop: insets.top }]}>
       <View style={s.head}>
         <Logo />
-        <View style={s.grow} />
-        <Press
-          style={s.newBtn}
-          onPress={() => void add()}
-          accessibilityRole="button"
-          accessibilityLabel="New circuit"
-          android_ripple={{ color: C.press }}
-        >
-          <Icon name="plus" color={C.ink} />
-          <Text style={s.newText}>New</Text>
-        </Press>
         <Pressable
           style={s.you}
           onPress={() =>
@@ -628,7 +617,7 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
             keyExtractor={(c: CircuitInfo | Binned) => ('info' in c ? c.info.id : c.id)}
             numColumns={columns}
             columnWrapperStyle={s.gridRow}
-            contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 24 }}
+            contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 96 }}
             ListHeaderComponent={
               inBin && binned.length ? (
                 <Text style={s.binNote}>
@@ -653,6 +642,14 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
               )
             }
           />
+          <Pressable
+            style={[s.fab, { bottom: insets.bottom + 20 }]}
+            onPress={() => void add()}
+            accessibilityLabel="New circuit"
+            android_ripple={{ color: '#3a3733', borderless: true, radius: 28 }}
+          >
+            <Icon name="plus" color="#fff" />
+          </Pressable>
         </View>
       </Pager>
 
@@ -769,20 +766,18 @@ const s = StyleSheet.create({
   gridRow: { gap: 12, paddingHorizontal: 16, marginBottom: 12 },
   note: { fontFamily: F.regular, fontSize: 15, color: C.ink3, padding: 24, textAlign: 'center' },
   binNote: { fontFamily: F.regular, fontSize: 13, color: C.ink3, paddingHorizontal: 16, paddingBottom: 12 },
-  grow: { flex: 1 },
-  newBtn: {
-    height: 36,
-    paddingHorizontal: 12,
-    marginRight: 6,
-    borderRadius: R.control,
-    borderWidth: 1,
-    borderColor: C.line2,
-    backgroundColor: C.card,
-    flexDirection: 'row',
+  fab: {
+    position: 'absolute',
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: C.ink,
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    elevation: 6,
+    overflow: 'hidden',
   },
-  newText: { fontFamily: F.medium, fontSize: 14, color: C.ink },
   sheetLabel: {
     fontFamily: F.medium,
     fontSize: 13,
