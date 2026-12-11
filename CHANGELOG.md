@@ -2,6 +2,13 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.2.0
+
+- Schematic viewer with Save PDF
+- Edit/Remix actions
+- Parts CSV export
+- Faster transitions
+
 ## 0.1.9
 
 - Notes on the board
