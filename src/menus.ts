@@ -1,5 +1,5 @@
-// What a card's long-press menu offers, wherever the card is: one of the user's own (Play, Edit, Share,
-// Duplicate, Delete), a deleted one (Restore, Delete forever) or one someone shared (Play, Remix, Copy
+// What a card's long-press menu offers, wherever the card is: one of the user's own (Edit, Details,
+// Share, Duplicate, Delete), a deleted one (Restore, Delete forever) or one someone shared (Remix, Copy
 // link, Report).
 
 import * as Clipboard from 'expo-clipboard';
@@ -16,7 +16,7 @@ import {
   type CircuitInfo,
 } from './circuits';
 import { syncNow } from './sync';
-import { remixShared, removeCircuit, report } from './community';
+import { keepMine, remixShared, removeCircuit, report } from './community';
 import { linkFor, type RemoteCircuit } from './supabase';
 import type { MenuItem } from './ui';
 
@@ -85,8 +85,8 @@ export type OpenShare = (info: CircuitInfo) => void;
 
 export function mineMenu(info: CircuitInfo, nav: Nav, share: OpenShare): MenuItem[] {
   return [
-    { label: 'Play', icon: 'play', onPress: () => nav.navigate('Workbench', { id: info.id, name: info.name }) },
-    { label: 'Edit', icon: 'pencil', onPress: () => nav.navigate('Edit', { id: info.id }) },
+    { label: 'Edit', icon: 'edit', onPress: () => nav.navigate('Workbench', { id: info.id, name: info.name }) },
+    { label: 'Details', icon: 'pencil', onPress: () => nav.navigate('Edit', { id: info.id }) },
     { label: 'Share', icon: 'share', onPress: () => share(info) },
     { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicateCircuit(info.id) },
     { label: 'Delete', icon: 'trash', bad: true, onPress: () => confirmDelete(info) },
@@ -110,14 +110,17 @@ export function askReport(circuitId: string, signIn: AskSignIn): void {
   else signIn('Sign in to report this', ask);
 }
 
-export async function remixAndOpen(r: RemoteCircuit, nav: Nav): Promise<void> {
+async function openAndNavigate(load: () => Promise<CircuitInfo>, nav: Nav): Promise<void> {
   try {
-    const info = await remixShared(r);
+    const info = await load();
     nav.navigate('Workbench', { id: info.id, name: info.name });
   } catch (e) {
     toast(e instanceof Error ? e.message : 'It couldn’t be opened');
   }
 }
+
+export const remixAndOpen = (r: RemoteCircuit, nav: Nav): Promise<void> =>
+  openAndNavigate(() => remixShared(r), nav);
 
 /** A shared circuit's card: the user's own gets their own menu (when it's on this phone). */
 export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, share: OpenShare): Promise<MenuItem[]> {
@@ -132,14 +135,12 @@ export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, 
         toast(r.visibility === 'public' ? 'Public link copied' : 'Private link copied'),
       ),
   };
-  const play: MenuItem = {
-    label: 'Play',
-    icon: 'play',
-    onPress: () => nav.navigate('Workbench', { name: r.title, remote: r.id }),
-  };
-  if (mine) return [play, copy];
+  if (mine)
+    return [
+      { label: 'Edit', icon: 'edit', onPress: () => void openAndNavigate(() => keepMine(r), nav) },
+      copy,
+    ];
   return [
-    play,
     { label: 'Remix', icon: 'remix', onPress: () => void remixAndOpen(r, nav) },
     copy,
     { label: 'Report', icon: 'warn', bad: true, onPress: () => askReport(r.id, signIn) },

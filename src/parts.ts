@@ -67,6 +67,27 @@ export interface BoardCount {
   count: number;
 }
 
+export interface BoardInfo {
+  name: string;
+  /** Its tile's picture, in PART_IMAGES. */
+  picture: string;
+  about: string;
+}
+
+/** What to buy for a board on the desk, or null for a rail that belongs to another board on the desk. */
+export function boardKind(b: { type?: unknown; on?: unknown }, types: readonly string[]): BoardInfo | null {
+  const type = String(b?.type ?? '');
+  const piece = /^(core|strip)-(bb830|bb830-split|bb400)(?:-(top|bottom))?$/.exec(type);
+  const parent = piece?.[1] === 'core' && !piece[3] ? piece[2] : piece ? null : type;
+  const rail: BoardInfo = { name: 'Power rail', picture: 'rail', about: '' };
+  if (piece?.[1] === 'strip' && piece[3]) return b.on || types.includes(`core-${piece[2]}`) ? null : rail;
+  if (/^rail(-v)?(-\d+)?$/.test(type) || type === 'power-rail') return b.on ? null : rail;
+  if (parent === 'bb830' || parent === 'bb830-split') return { name: 'Breadboard', picture: 'bb', about: '830 holes' };
+  if (parent === 'bb400') return { name: 'Half breadboard', picture: 'half', about: '400 holes' };
+  if (parent === 'mini') return { name: 'Mini breadboard', picture: 'mini', about: '170 holes' };
+  return null;
+}
+
 /**
  * The boards to buy, first in a circuit's parts list, as the website lists them (src/shared/bom.ts):
  * a rail clipped to a board, or taken off one that's on the desk too, came with that board.
@@ -75,22 +96,13 @@ export function boardsOf(doc: unknown): BoardCount[] {
   const boards = (doc as { boards?: { type?: unknown; on?: unknown }[] } | null)?.boards;
   if (!Array.isArray(boards)) return [];
   const types = boards.map((b) => String(b?.type ?? ''));
-  const rail = { name: 'Power rail', picture: 'rail' };
   const out = new Map<string, BoardCount>();
   for (const b of boards) {
-    const type = String(b?.type ?? '');
-    let item: { name: string; picture: string } | null = null;
-    const piece = /^(core|strip)-(bb830|bb830-split|bb400)(?:-(top|bottom))?$/.exec(type);
-    const parent = piece?.[1] === 'core' && !piece[3] ? piece[2] : piece ? null : type;
-    if (piece?.[1] === 'strip' && piece[3]) item = b.on || types.includes(`core-${piece[2]}`) ? null : rail;
-    else if (/^rail(-v)?(-\d+)?$/.test(type) || type === 'power-rail') item = b.on ? null : rail;
-    else if (parent === 'bb830' || parent === 'bb830-split') item = { name: 'Breadboard', picture: 'bb' };
-    else if (parent === 'bb400') item = { name: 'Half breadboard', picture: 'half' };
-    else if (parent === 'mini') item = { name: 'Mini breadboard', picture: 'mini' };
+    const item = boardKind(b, types);
     if (!item) continue;
     const had = out.get(item.name);
     if (had) had.count++;
-    else out.set(item.name, { ...item, count: 1 });
+    else out.set(item.name, { name: item.name, picture: item.picture, count: 1 });
   }
   return [...out.values()];
 }

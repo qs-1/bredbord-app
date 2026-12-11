@@ -202,8 +202,8 @@ export function Chip({
 // ---------- Sheets ----------
 
 /** How the sheets move: in gently, out a little quicker. */
-const IN = { duration: 320, easing: EASE, useNativeDriver: true };
-const OUT = { duration: 220, easing: Easing.bezier(0.3, 0, 0.8, 0.15), useNativeDriver: true };
+const IN = { duration: 190, easing: EASE, useNativeDriver: true };
+const OUT = { duration: 130, easing: Easing.bezier(0.3, 0, 0.8, 0.15), useNativeDriver: true };
 
 /** A sheet that slides up over a dimmed screen, and above the keyboard when there is one. */
 export function BottomSheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
@@ -258,7 +258,7 @@ function Sheet({
   useEffect(() => {
     const to = (h: number): void => {
       setKeyboard(h);
-      Animated.timing(lift, { toValue: h, duration: 200, easing: EASE, useNativeDriver: true }).start();
+      Animated.timing(lift, { toValue: h, duration: 140, easing: EASE, useNativeDriver: true }).start();
     };
     const up = Keyboard.addListener('keyboardDidShow', (e) => to(e.endCoordinates.height));
     const down = Keyboard.addListener('keyboardDidHide', () => to(0));
@@ -384,9 +384,9 @@ function Lift({
   const { height, width } = useWindowDimensions();
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (open) Animated.timing(a, { toValue: 1, duration: 260, easing: EASE, useNativeDriver: true }).start();
+    if (open) Animated.timing(a, { toValue: 1, duration: 160, easing: EASE, useNativeDriver: true }).start();
     else
-      Animated.timing(a, { toValue: 0, duration: 160, easing: EASE, useNativeDriver: true }).start(
+      Animated.timing(a, { toValue: 0, duration: 110, easing: EASE, useNativeDriver: true }).start(
         ({ finished }) => finished && onGone(),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -522,12 +522,14 @@ export function Button({
   label,
   icon,
   main,
+  a11y,
   onPress,
   style,
 }: {
   label?: string;
   icon?: IconName;
   main?: boolean;
+  a11y?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -536,7 +538,7 @@ export function Button({
       style={[s.btn, main && s.btnMain, !label && { width: 48, flex: 0 }, style]}
       onPress={onPress}
       android_ripple={{ color: main ? '#3a3733' : C.press }}
-      accessibilityLabel={label}
+      accessibilityLabel={a11y ?? label}
     >
       {icon && <Icon name={icon} color={main ? '#fff' : C.ink} />}
       {!!label && <Text style={[s.btnText, main && { color: '#fff' }]}>{label}</Text>}

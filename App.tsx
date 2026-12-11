@@ -71,7 +71,7 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="dark" />
         <NavigationContainer theme={theme}>
-          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'ios_from_right' }}>
             <Stack.Screen name="Home" component={Home} />
             <Stack.Screen name="Workbench" component={Workbench} />
             <Stack.Screen
@@ -79,10 +79,10 @@ export default function App() {
               component={Circuit}
               options={({ route }) => ({
                 animation:
-                  route.params.dir === -1 ? 'slide_from_left' : route.params.dir === 0 ? 'none' : 'slide_from_right',
+                  route.params.dir === -1 ? 'ios_from_left' : route.params.dir === 0 ? 'none' : 'ios_from_right',
               })}
             />
-            <Stack.Screen name="Edit" component={Edit} options={{ animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="Edit" component={Edit} options={{ animation: 'fade_from_bottom' }} />
             <Stack.Screen name="You" component={You} />
             <Stack.Screen name="About" component={About} />
             <Stack.Screen name="Profile" component={Profile} />

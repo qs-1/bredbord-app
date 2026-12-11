@@ -53,6 +53,7 @@ import {
 } from '../circuits';
 import { DeskMenu, GesturesSheet } from '../DeskMenu';
 import { openFile, saveToFile } from '../files';
+import { SchematicModal } from '../SchematicModal';
 import { getShared } from '../community';
 import { syncOnline } from '../sync';
 import { EXAMPLES } from '../examples';
@@ -159,8 +160,8 @@ const WARN_ROW = 38;
  * How what floats over the desk comes and goes: it rises into place, and goes by fading where it is,
  * so when one hands over to another (the card to the colours, say) only the new one moves.
  */
-const RISE = FadeInDown.duration(220);
-const SINK = FadeOut.duration(130);
+const RISE = FadeInDown.duration(140);
+const SINK = FadeOut.duration(90);
 
 /**
  * `value` as soon as it's something, but nothing only once it has stayed nothing a moment: the desk's state
@@ -319,6 +320,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // Framing the circuit's picture: the person moves the desk's view, and the picture keeps the 4:3 frame drawn over it.
   const [framing, setFraming] = useState(false);
   const [framed, setFramed] = useState(false);
+  const [schematicOpen, setSchematicOpen] = useState(false);
   const [deskSize, setDeskSize] = useState({ w: 0, h: 0 });
   const [deskNote, setDeskNote] = useState('');
   const deskNoteA = useRef(new Animated.Value(0)).current;
@@ -326,9 +328,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const say = (text: string): void => {
     setDeskNote(text);
     clearTimeout(deskNoteTimer.current);
-    Animated.timing(deskNoteA, { toValue: 1, duration: 200, easing: EASE, useNativeDriver: true }).start();
+    Animated.timing(deskNoteA, { toValue: 1, duration: 140, easing: EASE, useNativeDriver: true }).start();
     deskNoteTimer.current = setTimeout(
-      () => Animated.timing(deskNoteA, { toValue: 0, duration: 220, easing: EASE, useNativeDriver: true }).start(),
+      () => Animated.timing(deskNoteA, { toValue: 0, duration: 140, easing: EASE, useNativeDriver: true }).start(),
       Math.min(4000, 1800 + text.length * 30),
     );
   };
@@ -366,7 +368,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     // The picture for the home screen is the last thing on the way out; leave anyway if the desk
     // doesn't answer. With nothing changed there's nothing to wait for.
     const waited = edited.current;
-    void refreshPicture().then((asked) => setTimeout(() => navigation.goBack(), asked || waited ? 350 : 0));
+    void refreshPicture().then((asked) => setTimeout(() => navigation.goBack(), asked ? 220 : 0));
   }, [navigation, send, refreshPicture]);
 
   // A new circuit is kept once something is put on it; an example or someone's shared circuit
@@ -682,7 +684,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const stripLift = useSharedValue(0);
   const onStrip = useAnimatedStyle(() => ({ transform: [{ translateY: -cardShown.value - stripLift.value }] }));
   useEffect(() => {
-    stripLift.value = withTiming(stripOn ? STRIP_HEIGHT + 8 : 0, { duration: 220 });
+    stripLift.value = withTiming(stripOn ? STRIP_HEIGHT + 8 : 0, { duration: 140 });
     if (!stripOn) setSpeeds(false);
   }, [stripOn, stripLift]);
   const [pinAt, setPinAt] = useState<number | null>(null);
@@ -1206,6 +1208,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         />
       )}
       <ShareSheet id={shareId} open={!!shareId} onClose={() => setShareId(null)} />
+      <SchematicModal
+        open={schematicOpen}
+        doc={docNow.current}
+        title={titleNow.current}
+        onClose={() => setSchematicOpen(false)}
+      />
       <DeskMenu
         open={menuOpen}
         top={insets.top + 52}
@@ -1225,8 +1233,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         groups={[
           [
             { label: 'Share', icon: 'share', onPress: () => void share() },
-            { label: 'Edit details', icon: 'pencil', onPress: () => void editDetails() },
+            { label: 'Details', icon: 'pencil', onPress: () => void editDetails() },
             { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
+          ],
+          [
+            {
+              label: 'Schematic',
+              icon: 'schematic',
+              onPress: () => (docNow.current ? setSchematicOpen(true) : say('Still loading')),
+            },
           ],
           [
             { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
