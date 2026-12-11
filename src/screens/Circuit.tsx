@@ -1,12 +1,12 @@
-// A circuit's page: its picture, name, maker, description, tags and parts, with Play. Three kinds:
-// the user's own (Edit, Share, Duplicate, Delete), a built-in example (Remix), and one someone
-// shared (Remix, Like, Copy link, Report). A remix shows what it was remixed from. Opened from a list,
-// ‹ and › at the end of the maker's line and a sideways swipe step through it (trail.ts).
+// A circuit's page: its picture, name, maker, description, tags and parts. Three kinds: the user's own
+// (Edit, Share, Duplicate, Delete), a built-in example (Remix), and one someone shared (Remix, Like,
+// Copy link, Report). A remix shows what it was remixed from. Opened from a list, ‹ and › at the end
+// of the maker's line and a sideways swipe step through it (trail.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Press } from '../Press';
 import { Overlay } from '../overlay';
@@ -41,6 +41,8 @@ import {
   readExampleDoc,
   readExamplePicture,
 } from '../examples';
+import { saveCsvToFile } from '../files';
+import { partsCsv } from '../csv';
 import { PartPicture } from '../PartPicture';
 import { autoTags, boardsOf, isChip, partTitle, type BoardCount, type PartCounts } from '../parts';
 import { Icon, type IconName } from '../Px';
@@ -163,7 +165,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const insets = useSafeAreaInsets();
   const account = useAccount();
   const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
-  /** Its boards, first in Parts, once its document is at hand (a shared one's is fetched only by Play). */
+  /** Its boards, first in Parts, once its document is at hand (a shared one's is fetched when needed). */
   const [boards, setBoards] = useState<BoardCount[]>([]);
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
@@ -192,10 +194,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     if (nearEnd(now)) void fetchMore().then(() => setStepsSeen((n) => n + 1));
   }, [id, example, remoteId]);
 
-  // A sideways swipe steps; the page follows the finger a little meanwhile. Not from the screen's
-  // edges: those are the phone's own back.
+  // A sideways swipe steps between circuits using the same clean transition as ‹ and ›.
+  // Not from the screen's edges: those are the phone's own back gesture.
   const { width } = useWindowDimensions();
-  const drag = useSharedValue(0);
   const fromEdge = useSharedValue(false);
   // Read when the swipe ends, which can be renders after the gesture was set up.
   const latest = useRef({ steps, go });
@@ -206,24 +207,18 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   }, []);
   const pan = usePanGesture({
     enabled: steps.on,
-    activeOffsetX: [-20, 20],
-    failOffsetY: [-12, 12],
+    activeOffsetX: [-24, 24],
+    failOffsetY: [-14, 14],
     onBegin: (e) => {
       'worklet';
       fromEdge.value = e.absoluteX < 24 || e.absoluteX > width - 24;
     },
-    onUpdate: (e) => {
-      'worklet';
-      if (!fromEdge.value) drag.value = e.translationX * 0.25;
-    },
     onDeactivate: (e) => {
       'worklet';
-      if (!fromEdge.value && (Math.abs(e.translationX) > 70 || Math.abs(e.velocityX) > 700))
+      if (!fromEdge.value && (Math.abs(e.translationX) > 60 || Math.abs(e.velocityX) > 600))
         scheduleOnRN(swipe, e.translationX < 0 ? 1 : -1);
-      drag.value = withSpring(0, { damping: 20, stiffness: 240 });
     },
   });
-  const follow = useAnimatedStyle(() => ({ transform: [{ translateX: drag.value }] }));
 
   const originalOf = useCallback(
     async (
@@ -283,7 +278,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     const here = !id && remoteId ? await localOf(remoteId) : null;
     const localId = id ?? (here && here.remote?.owner === me ? here.id : undefined);
     if (!localId && (remoteId || code)) {
-      // By id, the details only: the circuit itself is fetched by Play or Remix when it's wanted.
+      // By id, the details only: the circuit itself is fetched when opened, remixed, or viewed as a schematic.
       const r = await (remoteId ? getSharedInfo(remoteId) : getShared({ code })).catch(() => null);
       if (!r) return setMissing(true);
       const mineHere = r.owner === me ? await localOf(r.id) : null;
@@ -371,23 +366,25 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     else setSignIn({ title, then });
   };
 
-  /** One of the user's own that isn't on this phone: kept here, then changed like any other. */
-  const editMine = async (): Promise<void> => {
+  /** One of the user's own that isn't on this phone: kept here, then opened in `next`. */
+  const keepThen = async (next: (info: CircuitInfo) => void): Promise<void> => {
     if (!shared) return;
     try {
       const info = await keepMine(shared);
       navigation.replace('Circuit', { id: info.id });
-      navigation.navigate('Edit', { id: info.id });
+      next(info);
     } catch (e) {
       toast(e instanceof Error ? e.message : 'It couldn’t be opened');
     }
   };
 
-  const play = (): void => {
-    if (own) navigation.navigate('Workbench', { id: own.id, name: own.name });
-    else if (shared) navigation.navigate('Workbench', { name: shared.title, remote: shared.id });
-    else navigation.navigate('Workbench', { name: c.name, example });
-  };
+  const editDetails = (): void =>
+    void (own ? navigation.navigate('Edit', { id: own.id }) : keepThen((info) => navigation.navigate('Edit', { id: info.id })));
+
+  const edit = (): void =>
+    void (own
+      ? navigation.navigate('Workbench', { id: own.id, name: own.name })
+      : keepThen((info) => navigation.navigate('Workbench', { id: info.id, name: info.name })));
 
   const remix = async (): Promise<void> => {
     if (shared) return remixAndOpen(shared, navigation);
@@ -424,19 +421,37 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     toast(shared.visibility === 'public' ? 'Public link copied' : 'Private link copied');
   };
 
-  const openSchematic = async (): Promise<void> => {
-    if (doc) return setSchematicOpen(true);
-    try {
-      let loaded: unknown = null;
-      if (own) loaded = await readCircuit(own.id);
-      else if (shared) loaded = (await getShared({ id: shared.id }))?.doc ?? null;
-      else if (example !== undefined) loaded = await readExampleDoc(example);
-      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
+  const ensureDoc = async (): Promise<unknown | null> => {
+    if (doc) return doc;
+    let loaded: unknown = null;
+    if (own) loaded = await readCircuit(own.id);
+    else if (shared) loaded = (await getShared({ id: shared.id }))?.doc ?? null;
+    else if (example !== undefined) loaded = await readExampleDoc(example);
+    if (loaded) {
       setDoc(loaded);
       setBoards(boardsOf(loaded));
+    }
+    return loaded;
+  };
+
+  const openSchematic = async (): Promise<void> => {
+    try {
+      const loaded = await ensureDoc();
+      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
       setSchematicOpen(true);
     } catch {
       toast('Couldn’t get the schematic. Try again');
+    }
+  };
+
+  const downloadCsv = async (): Promise<void> => {
+    try {
+      const loaded = await ensureDoc();
+      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the parts list');
+      const saved = await saveCsvToFile(c.name, partsCsv(loaded));
+      if (saved) toast(`Saved ${saved}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Couldn’t save CSV');
     }
   };
 
@@ -448,6 +463,13 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     const order = (x: string): number => (isChip(x) ? 0 : 1);
     return order(a) - order(b) || c.parts[b] - c.parts[a];
   });
+  const allParts = [
+    ...boards.map((b) => ({ key: `board ${b.name}`, picture: b.picture, name: b.name, count: b.count })),
+    ...parts.map(([part, count]) => ({ key: part, picture: part, name: partTitle(part), count })),
+  ];
+  const partCols = Math.max(1, Math.floor((width - 32 + 8) / (172 + 8)));
+  const colGap = 8;
+  const partWidth = partCols > 1 ? (width - 32 - colGap * (partCols - 1)) / partCols : undefined;
 
   const menu: { label: string; icon: IconName; bad?: boolean; run: () => void }[] = own
     ? [
@@ -487,12 +509,11 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <View style={s.top}>
         <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
         <View style={{ flex: 1 }} />
-        {own && <IconButton icon="pencil" label="Edit" onPress={() => navigation.navigate('Edit', { id: own.id })} />}
-        {mine && <IconButton icon="pencil" label="Edit" onPress={() => void editMine()} />}
+        {(own || mine) && <IconButton icon="pencil" label="Edit details" onPress={editDetails} />}
         {menu.length > 0 && <IconButton icon="more" label="More" onPress={() => setMore(true)} />}
       </View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[{ flex: 1 }, follow]}>
+        <View style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
             <View style={s.pic}>
               {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
@@ -530,17 +551,19 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             </View>
 
             <View style={s.actions}>
-              <Button label="Play" icon="play" main onPress={play} />
-              {own ? (
-                <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />
-              ) : mine ? null : (
-                <Button label="Remix" icon="remix" style={{ minWidth: 96 }} onPress={() => void remix()} />
+              {own || mine ? (
+                <>
+                  <Button label="Edit" icon="edit" main onPress={edit} />
+                  {own && <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />}
+                </>
+              ) : (
+                <Button label="Remix" icon="remix" main onPress={() => void remix()} />
               )}
               <Button icon="schematic" a11y="Schematic" onPress={() => void openSchematic()} />
               {shared && (
                 <>
-                  <Button icon={isLiked ? 'heartf' : 'heart'} a11y={isLiked ? 'Liked' : 'Like'} onPress={like} />
                   <Button icon="link" a11y="Copy link" onPress={() => void copyShared()} />
+                  <Button icon={isLiked ? 'heartf' : 'heart'} a11y={isLiked ? 'Liked' : 'Like'} onPress={like} />
                 </>
               )}
             </View>
@@ -556,24 +579,29 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
 
             {parts.length + boards.length > 0 && (
               <>
-                <Text style={s.sec}>Parts</Text>
+                <View style={s.secRow}>
+                  <Text style={s.secTitle}>Parts</Text>
+                  <Pressable
+                    style={s.csvBtn}
+                    onPress={() => void downloadCsv()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Download parts CSV"
+                    android_ripple={{ color: C.press, borderless: true, radius: 20 }}
+                  >
+                    <Icon name="save" color={C.ink3} size={1.5} />
+                  </Pressable>
+                </View>
                 <View style={s.parts}>
-                  {boards.map((b) => (
-                    <View key={`board ${b.name}`} style={s.part}>
-                      <PartPicture id={b.picture} width={64} />
+                  {allParts.map((item) => (
+                    <View
+                      key={item.key}
+                      style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}
+                    >
+                      <PartPicture id={item.picture} width={44} />
                       <Text style={s.partName} numberOfLines={1}>
-                        {b.name}
+                        {item.name}
                       </Text>
-                      <Text style={s.partCount}>{b.count}</Text>
-                    </View>
-                  ))}
-                  {parts.map(([part, count]) => (
-                    <View key={part} style={s.part}>
-                      <PartPicture id={part} width={64} />
-                      <Text style={s.partName} numberOfLines={1}>
-                        {partTitle(part)}
-                      </Text>
-                      <Text style={s.partCount}>{count}</Text>
+                      <Text style={s.partCount}>×{'\u00a0'}{item.count}</Text>
                     </View>
                   ))}
                 </View>
@@ -611,7 +639,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
               </>
             )}
           </ScrollView>
-        </Animated.View>
+        </View>
       </GestureDetector>
 
       {/* Drawn in the app's own layer: a Modal is a window of its own, which turned the status bar's icons white. */}
@@ -683,21 +711,25 @@ const s = StyleSheet.create({
   about: { fontFamily: F.regular, fontSize: 15, lineHeight: 21, color: C.ink2, marginTop: 16 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   sec: { fontFamily: F.medium, fontSize: 13, color: C.ink3, marginTop: 24, marginBottom: 8 },
+  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 4 },
+  secTitle: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
+  csvBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   part: {
-    width: '31.6%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 42,
     backgroundColor: C.card,
-    borderRadius: 10,
+    borderRadius: 8,
     borderWidth: 1,
     borderColor: C.line,
-    paddingTop: 10,
-    paddingBottom: 8,
-    alignItems: 'center',
-    gap: 4,
-    overflow: 'hidden',
+    paddingLeft: 4,
+    paddingRight: 10,
+    paddingVertical: 4,
   },
-  partName: { fontFamily: F.mono, fontSize: 12, color: C.ink2 },
-  partCount: { fontFamily: F.regular, fontSize: 12, color: C.ink3 },
+  partName: { flex: 1, fontFamily: F.regular, fontSize: 13.5, color: C.ink },
+  partCount: { fontFamily: F.regular, fontSize: 13.5, color: C.ink3 },
   mini: {
     flexDirection: 'row',
     alignItems: 'center',

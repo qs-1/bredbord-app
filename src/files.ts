@@ -26,31 +26,29 @@ function fromBase64(b64: string): Uint8Array {
   return out;
 }
 
-/** Asks for a folder and writes the circuit there. The file's name, or null if no folder was picked. */
-export async function saveToFile(name: string, doc: unknown): Promise<string | null> {
+async function pickAndWrite(filename: string, mime: string, data: string | Uint8Array): Promise<string | null> {
   let folder: Directory;
   try {
     folder = await Directory.pickDirectoryAsync();
   } catch {
     return null;
   }
-  const file = folder.createFile(`${safeName(name)}.breadboard.json`, 'application/json');
-  await file.write(JSON.stringify(doc, null, 2));
+  const file = folder.createFile(filename, mime);
+  await file.write(data);
   return file.name;
 }
 
+/** Asks for a folder and writes the circuit there. The file's name, or null if no folder was picked. */
+export const saveToFile = (name: string, doc: unknown): Promise<string | null> =>
+  pickAndWrite(`${safeName(name)}.breadboard.json`, 'application/json', JSON.stringify(doc, null, 2));
+
 /** Asks for a folder and writes a PDF file there. The file's name, or null if no folder was picked. */
-export async function savePdfToFile(filename: string, base64: string): Promise<string | null> {
-  let folder: Directory;
-  try {
-    folder = await Directory.pickDirectoryAsync();
-  } catch {
-    return null;
-  }
-  const file = folder.createFile(filename, 'application/pdf');
-  await file.write(fromBase64(base64));
-  return file.name;
-}
+export const savePdfToFile = (filename: string, base64: string): Promise<string | null> =>
+  pickAndWrite(filename, 'application/pdf', fromBase64(base64));
+
+/** Asks for a folder and writes a parts CSV file there. The file's name, or null if no folder was picked. */
+export const saveCsvToFile = (name: string, csv: string): Promise<string | null> =>
+  pickAndWrite(`${safeName(name)} parts.csv`, 'text/csv', csv);
 
 /** Asks for a file and reads it as a circuit document: its name and contents, or null if none was picked. */
 export async function openFile(): Promise<{ name: string; doc: unknown } | null> {
