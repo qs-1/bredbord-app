@@ -95,7 +95,7 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
       {/* The same room whether or not there's a link, so the sheet doesn't jump when one is picked. */}
       <View style={s.slot}>
         {shared ? (
-          <Animated.View key="copy" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)}>
+          <Animated.View key="copy" entering={FadeIn.duration(120)} exiting={FadeOut.duration(90)}>
             <Button
               label={copied ? 'Link copied' : info.remote ? 'Copy link' : 'Link comes once it’s online'}
               icon={copied ? 'check' : 'link'}
@@ -105,7 +105,7 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
             />
           </Animated.View>
         ) : (
-          <Animated.Text key="none" entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.none}>
+          <Animated.Text key="none" entering={FadeIn.duration(120)} exiting={FadeOut.duration(90)} style={s.none}>
             {account.profile ? '' : 'Sharing needs an account.'}
           </Animated.Text>
         )}

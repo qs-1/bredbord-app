@@ -38,7 +38,7 @@ export function DeskMenu({
   const { height } = useWindowDimensions();
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (open) Animated.timing(a, { toValue: 1, duration: 180, easing: EASE, useNativeDriver: true }).start();
+    if (open) Animated.timing(a, { toValue: 1, duration: 120, easing: EASE, useNativeDriver: true }).start();
     else a.setValue(0);
   }, [open, a]);
   if (!open) return null;

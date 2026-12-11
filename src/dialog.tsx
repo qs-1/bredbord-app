@@ -62,7 +62,7 @@ function QuestionBox({ q }: { q: Question }) {
   useEffect(() => {
     Animated.timing(a, {
       toValue: open ? 1 : 0,
-      duration: open ? 220 : 150,
+      duration: open ? 150 : 110,
       easing: EASE,
       useNativeDriver: true,
     }).start(({ finished }) => {
@@ -131,9 +131,9 @@ function Notice({ text }: { text: string }) {
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const anim = Animated.sequence([
-      Animated.timing(a, { toValue: 1, duration: 200, easing: EASE, useNativeDriver: true }),
+      Animated.timing(a, { toValue: 1, duration: 140, easing: EASE, useNativeDriver: true }),
       Animated.delay(Math.min(4000, 1600 + text.length * 30)),
-      Animated.timing(a, { toValue: 0, duration: 200, easing: EASE, useNativeDriver: true }),
+      Animated.timing(a, { toValue: 0, duration: 140, easing: EASE, useNativeDriver: true }),
     ]);
     anim.start(({ finished }) => {
       if (finished && notice?.text === text) {
