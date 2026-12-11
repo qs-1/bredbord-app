@@ -53,6 +53,7 @@ import {
 } from '../circuits';
 import { DeskMenu, GesturesSheet } from '../DeskMenu';
 import { openFile, saveToFile } from '../files';
+import { SchematicModal } from '../SchematicModal';
 import { getShared } from '../community';
 import { syncOnline } from '../sync';
 import { EXAMPLES } from '../examples';
@@ -319,6 +320,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // Framing the circuit's picture: the person moves the desk's view, and the picture keeps the 4:3 frame drawn over it.
   const [framing, setFraming] = useState(false);
   const [framed, setFramed] = useState(false);
+  const [schematicOpen, setSchematicOpen] = useState(false);
   const [deskSize, setDeskSize] = useState({ w: 0, h: 0 });
   const [deskNote, setDeskNote] = useState('');
   const deskNoteA = useRef(new Animated.Value(0)).current;
@@ -1206,6 +1208,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         />
       )}
       <ShareSheet id={shareId} open={!!shareId} onClose={() => setShareId(null)} />
+      <SchematicModal
+        open={schematicOpen}
+        doc={docNow.current}
+        title={titleNow.current}
+        onClose={() => setSchematicOpen(false)}
+      />
       <DeskMenu
         open={menuOpen}
         top={insets.top + 52}
@@ -1227,6 +1235,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             { label: 'Share', icon: 'share', onPress: () => void share() },
             { label: 'Edit details', icon: 'pencil', onPress: () => void editDetails() },
             { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
+          ],
+          [
+            {
+              label: 'Schematic',
+              icon: 'schematic',
+              onPress: () => (docNow.current ? setSchematicOpen(true) : say('Still loading')),
+            },
           ],
           [
             { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },

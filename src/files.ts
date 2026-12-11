@@ -7,6 +7,25 @@ const MAX_BYTES = 5 * 1024 * 1024;
 
 const safeName = (name: string): string => name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'circuit';
 
+function fromBase64(b64: string): Uint8Array {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const clean = b64.replace(/[^A-Za-z0-9+/=]/g, '');
+  const len = clean.length;
+  const pad = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0;
+  const out = new Uint8Array((len * 3) / 4 - pad);
+  let j = 0;
+  for (let i = 0; i < len; i += 4) {
+    const a = chars.indexOf(clean[i]);
+    const b = chars.indexOf(clean[i + 1]);
+    const c = chars.indexOf(clean[i + 2]);
+    const d = chars.indexOf(clean[i + 3]);
+    out[j++] = (a << 2) | (b >> 4);
+    if (c >= 0) out[j++] = ((b & 15) << 4) | (c >> 2);
+    if (d >= 0) out[j++] = ((c & 3) << 6) | d;
+  }
+  return out;
+}
+
 /** Asks for a folder and writes the circuit there. The file's name, or null if no folder was picked. */
 export async function saveToFile(name: string, doc: unknown): Promise<string | null> {
   let folder: Directory;
@@ -17,6 +36,19 @@ export async function saveToFile(name: string, doc: unknown): Promise<string | n
   }
   const file = folder.createFile(`${safeName(name)}.breadboard.json`, 'application/json');
   await file.write(JSON.stringify(doc, null, 2));
+  return file.name;
+}
+
+/** Asks for a folder and writes a PDF file there. The file's name, or null if no folder was picked. */
+export async function savePdfToFile(filename: string, base64: string): Promise<string | null> {
+  let folder: Directory;
+  try {
+    folder = await Directory.pickDirectoryAsync();
+  } catch {
+    return null;
+  }
+  const file = folder.createFile(filename, 'application/pdf');
+  await file.write(fromBase64(base64));
   return file.name;
 }
 

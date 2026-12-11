@@ -522,12 +522,14 @@ export function Button({
   label,
   icon,
   main,
+  a11y,
   onPress,
   style,
 }: {
   label?: string;
   icon?: IconName;
   main?: boolean;
+  a11y?: string;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -536,7 +538,7 @@ export function Button({
       style={[s.btn, main && s.btnMain, !label && { width: 48, flex: 0 }, style]}
       onPress={onPress}
       android_ripple={{ color: main ? '#3a3733' : C.press }}
-      accessibilityLabel={label}
+      accessibilityLabel={a11y ?? label}
     >
       {icon && <Icon name={icon} color={main ? '#fff' : C.ink} />}
       {!!label && <Text style={[s.btnText, main && { color: '#fff' }]}>{label}</Text>}

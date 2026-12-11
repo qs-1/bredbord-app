@@ -45,6 +45,7 @@ import { PartPicture } from '../PartPicture';
 import { autoTags, boardsOf, isChip, partTitle, type BoardCount, type PartCounts } from '../parts';
 import { Icon, type IconName } from '../Px';
 import { ShareSheet, VISIBILITY } from '../ShareSheet';
+import { SchematicModal } from '../SchematicModal';
 import { SignInSheet } from '../SignIn';
 import { linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
@@ -171,6 +172,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const [more, setMore] = useState(false);
   const [glance] = useState(takeGlance);
   const [sharing, setSharing] = useState(false);
+  const [doc, setDoc] = useState<unknown>(null);
+  const [schematicOpen, setSchematicOpen] = useState(false);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
 
   // Previous and next. Worked out again when the page is back in front: another list may have been
@@ -257,6 +260,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   );
 
   const load = useCallback(async () => {
+    setDoc(null);
     if (example !== undefined) {
       const e = EXAMPLES[example];
       const parts = examplePartsNow(example) ?? (await exampleParts(example));
@@ -269,7 +273,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         info: null,
         remote: null,
       });
-      setBoards(boardsOf(await readExampleDoc(example)));
+      const d = await readExampleDoc(example);
+      setDoc(d);
+      setBoards(boardsOf(d));
       return;
     }
     // One of the user's own, opened from Community, a profile or a link: the one on this phone, if it's here.
@@ -291,6 +297,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         info: null,
         remote: r,
       });
+      setDoc(r.doc ?? null);
       setBoards(boardsOf(r.doc));
       setLikes(r.like_count);
       setIsLiked(await liked(r.id));
@@ -308,7 +315,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       info,
       remote: null,
     });
-    setBoards(boardsOf(await readCircuit(info.id)));
+    const d = await readCircuit(info.id);
+    setDoc(d);
+    setBoards(boardsOf(d));
     await originalOf(info.remixOf, !!info.remixOf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, example, remoteId, code, navigation, originalOf, account.session?.user.id]);
@@ -415,6 +424,22 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     toast(shared.visibility === 'public' ? 'Public link copied' : 'Private link copied');
   };
 
+  const openSchematic = async (): Promise<void> => {
+    if (doc) return setSchematicOpen(true);
+    try {
+      let loaded: unknown = null;
+      if (own) loaded = await readCircuit(own.id);
+      else if (shared) loaded = (await getShared({ id: shared.id }))?.doc ?? null;
+      else if (example !== undefined) loaded = await readExampleDoc(example);
+      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
+      setDoc(loaded);
+      setBoards(boardsOf(loaded));
+      setSchematicOpen(true);
+    } catch {
+      toast('Couldn’t get the schematic. Try again');
+    }
+  };
+
   const reportIt = (): void => {
     if (shared) askReport(shared.id, (title, then) => setSignIn({ title, then }));
   };
@@ -507,14 +532,15 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             <View style={s.actions}>
               <Button label="Play" icon="play" main onPress={play} />
               {own ? (
-                <Button label="Share" icon="share" onPress={() => setSharing(true)} />
+                <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />
               ) : mine ? null : (
-                <Button label="Remix" icon="remix" onPress={() => void remix()} />
+                <Button label="Remix" icon="remix" style={{ minWidth: 96 }} onPress={() => void remix()} />
               )}
+              <Button icon="schematic" a11y="Schematic" onPress={() => void openSchematic()} />
               {shared && (
                 <>
-                  <Button icon={isLiked ? 'heartf' : 'heart'} onPress={like} />
-                  <Button icon="link" onPress={() => void copyShared()} />
+                  <Button icon={isLiked ? 'heartf' : 'heart'} a11y={isLiked ? 'Liked' : 'Like'} onPress={like} />
+                  <Button icon="link" a11y="Copy link" onPress={() => void copyShared()} />
                 </>
               )}
             </View>
@@ -611,6 +637,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         </Overlay>
       )}
       <ShareSheet id={own?.id ?? null} open={sharing} onClose={() => setSharing(false)} />
+      <SchematicModal open={schematicOpen} doc={doc} title={c.name} onClose={() => setSchematicOpen(false)} />
       <SignInSheet
         open={!!signIn}
         title={signIn?.title ?? ''}
@@ -652,7 +679,7 @@ const s = StyleSheet.create({
   stepOff: { opacity: 0.35 },
   makerName: { fontFamily: F.regular, fontSize: 15, color: C.ink2 },
   makerSub: { fontFamily: F.regular, fontSize: 13, color: C.ink3 },
-  actions: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   about: { fontFamily: F.regular, fontSize: 15, lineHeight: 21, color: C.ink2, marginTop: 16 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   sec: { fontFamily: F.medium, fontSize: 13, color: C.ink3, marginTop: 24, marginBottom: 8 },
