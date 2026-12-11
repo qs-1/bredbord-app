@@ -1233,7 +1233,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         groups={[
           [
             { label: 'Share', icon: 'share', onPress: () => void share() },
-            { label: 'Edit details', icon: 'pencil', onPress: () => void editDetails() },
+            { label: 'Details', icon: 'pencil', onPress: () => void editDetails() },
             { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
           ],
           [

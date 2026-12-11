@@ -509,7 +509,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <View style={s.top}>
         <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
         <View style={{ flex: 1 }} />
-        {(own || mine) && <IconButton icon="pencil" label="Edit details" onPress={editDetails} />}
+        {(own || mine) && <IconButton icon="pencil" label="Details" onPress={editDetails} />}
         {menu.length > 0 && <IconButton icon="more" label="More" onPress={() => setMore(true)} />}
       </View>
       <GestureDetector gesture={pan}>

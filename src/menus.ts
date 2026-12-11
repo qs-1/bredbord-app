@@ -1,4 +1,4 @@
-// What a card's long-press menu offers, wherever the card is: one of the user's own (Edit, Edit details,
+// What a card's long-press menu offers, wherever the card is: one of the user's own (Edit, Details,
 // Share, Duplicate, Delete), a deleted one (Restore, Delete forever) or one someone shared (Remix, Copy
 // link, Report).
 
@@ -86,7 +86,7 @@ export type OpenShare = (info: CircuitInfo) => void;
 export function mineMenu(info: CircuitInfo, nav: Nav, share: OpenShare): MenuItem[] {
   return [
     { label: 'Edit', icon: 'edit', onPress: () => nav.navigate('Workbench', { id: info.id, name: info.name }) },
-    { label: 'Edit details', icon: 'pencil', onPress: () => nav.navigate('Edit', { id: info.id }) },
+    { label: 'Details', icon: 'pencil', onPress: () => nav.navigate('Edit', { id: info.id }) },
     { label: 'Share', icon: 'share', onPress: () => share(info) },
     { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicateCircuit(info.id) },
     { label: 'Delete', icon: 'trash', bad: true, onPress: () => confirmDelete(info) },
