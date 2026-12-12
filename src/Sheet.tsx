@@ -1,7 +1,7 @@
 // A bottom sheet that behaves as Android's do: it follows the finger exactly, carries on with the
 // speed of a flick, and settles at one of its stops (shut, part open, fully open). It slides as one
 // piece on the phone's graphics side, so nothing is laid out again while it moves.
-import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
@@ -55,16 +55,28 @@ export const Sheet = forwardRef<
   const scrolled = useSharedValue(0);
   const last = useSharedValue(0);
   const moved = useSharedValue(false);
+  // Whether the finger came down on the handle or the header: there it always moves the sheet, even
+  // with what's under it scrolled down.
+  const onHead = useSharedValue(false);
+  const headTall = useSharedValue(0);
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  // While it's dragged, what's under the header is as tall as the top stop allows, so nothing below the
+  // stop it left is cut off as it comes into view.
+  const [dragging, setDragging] = useState(false);
   const settle = (index: number): void => {
     setAt(index);
+    setDragging(false);
     atTop.value = index === stops.length - 1;
+    // Lower than fully open, what's in it starts from its top again.
+    if (index < stops.length - 1 && scrolled.value > 0) scroller.current?.scrollTo({ y: 0, animated: true });
     onSettle?.(index);
   };
-  const room = Math.max(0, (stops[at] || tallest) - headerHeight);
+  const room = Math.max(0, (dragAll || dragging ? tallest : stops[at] || tallest) - headerHeight);
   useEffect(() => {
     overflows.value = !!dragAll && bodyHeight > room + 1;
     atTop.value = at === stops.length - 1;
-  }, [dragAll, bodyHeight, room, at, stops.length, overflows, atTop]);
+    headTall.value = headerHeight;
+  }, [dragAll, bodyHeight, room, at, stops.length, overflows, atTop, headTall, headerHeight]);
 
   useImperativeHandle(ref, () => ({
     go(index: number) {
@@ -77,18 +89,26 @@ export const Sheet = forwardRef<
     // Only an up or down drag: a sideways one is left to the row of choices it started on, and a tap to its button.
     activeOffsetY: [-8, 8],
     failOffsetX: [-16, 16],
-    onBegin: () => {
+    onBegin: (e) => {
       'worklet';
       from.value = shown.value;
       last.value = 0;
       moved.value = false;
+      onHead.value = e.y <= headTall.value;
     },
     onUpdate: (e) => {
       'worklet';
       const dy = e.translationY - last.value;
       last.value = e.translationY;
       // Fully open with more below: the finger scrolls what's in it, until it's back at its start and pulled down.
-      if (overflows.value && atTop.value && (scrolled.value > 0 || (dy < 0 && shown.value >= tallest - 0.5))) return;
+      if (
+        !onHead.value &&
+        overflows.value &&
+        atTop.value &&
+        (scrolled.value > 0 || (dy < 0 && shown.value >= tallest - 0.5))
+      )
+        return;
+      if (!moved.value && !dragAll) scheduleOnRN(setDragging, true);
       moved.value = true;
       // Past the top stop it gives a little, then holds.
       const want = shown.value - dy * (shown.value > tallest ? 0.15 : 1);
@@ -129,6 +149,7 @@ export const Sheet = forwardRef<
               {header}
             </View>
             <ScrollView
+              ref={scroller}
               style={{ maxHeight: room }}
               simultaneousWith={pan}
               scrollEnabled={at === stops.length - 1 && bodyHeight > room + 1}
