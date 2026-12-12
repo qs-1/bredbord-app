@@ -72,37 +72,83 @@ export interface BoardInfo {
   /** Its tile's picture, in PART_IMAGES. */
   picture: string;
   about: string;
+  count: number;
 }
 
-/** What to buy for a board on the desk, or null for a rail that belongs to another board on the desk. */
-export function boardKind(b: { type?: unknown; on?: unknown }, types: readonly string[]): BoardInfo | null {
-  const type = String(b?.type ?? '');
-  const piece = /^(core|strip)-(bb830|bb830-split|bb400)(?:-(top|bottom))?$/.exec(type);
-  const parent = piece?.[1] === 'core' && !piece[3] ? piece[2] : piece ? null : type;
-  const rail: BoardInfo = { name: 'Power rail', picture: 'rail', about: '' };
-  if (piece?.[1] === 'strip' && piece[3]) return b.on || types.includes(`core-${piece[2]}`) ? null : rail;
-  if (/^rail(-v)?(-\d+)?$/.test(type) || type === 'power-rail') return b.on ? null : rail;
-  if (parent === 'bb830' || parent === 'bb830-split') return { name: 'Breadboard', picture: 'bb', about: '830 holes' };
-  if (parent === 'bb400') return { name: 'Half breadboard', picture: 'half', about: '400 holes' };
-  if (parent === 'mini') return { name: 'Mini breadboard', picture: 'mini', about: '170 holes' };
-  return null;
-}
+const KINDS = {
+  bb830: { name: 'Breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Power rail' },
+  'bb830-split': { name: 'Breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Power rail' },
+  bb400: {
+    name: 'Half breadboard',
+    holes: 400,
+    rail: 50,
+    picture: 'half',
+    core: 'halfCore',
+    railName: 'Half breadboard power rail',
+  },
+} as const;
+type Kind = keyof typeof KINDS;
 
 /**
- * The boards to buy, first in a circuit's parts list, as the website lists them (src/shared/bom.ts):
- * a rail clipped to a board, or taken off one that's on the desk too, came with that board.
+ * The boards on the desk, as the website's parts list names them (src/shared/bom.ts). Boards whose
+ * rails clip on and off are counted by size, from their pieces wherever they are: a body and two rails
+ * of its size make one breadboard, clipped on or lying loose. What's left over is a breadboard without
+ * rails, or a power rail on its own.
  */
-export function boardsOf(doc: unknown): BoardCount[] {
-  const boards = (doc as { boards?: { type?: unknown; on?: unknown }[] } | null)?.boards;
-  if (!Array.isArray(boards)) return [];
-  const types = boards.map((b) => String(b?.type ?? ''));
-  const out = new Map<string, BoardCount>();
+export function boardItems(boards: readonly { type?: unknown }[]): BoardInfo[] {
+  const whole = new Map<Kind, number>();
+  const cores = new Map<Kind, number>();
+  const rails = new Map<Kind, number>();
+  const other: Omit<BoardInfo, 'count'>[] = [];
+  const add = (m: Map<Kind, number>, k: Kind): void => void m.set(k, (m.get(k) ?? 0) + 1);
   for (const b of boards) {
-    const item = boardKind(b, types);
-    if (!item) continue;
-    const had = out.get(item.name);
-    if (had) had.count++;
-    else out.set(item.name, { name: item.name, picture: item.picture, count: 1 });
+    const type = String(b?.type ?? '');
+    const piece = /^(core|strip)-(bb830|bb830-split|bb400)(?:-(top|bottom))?$/.exec(type);
+    const strip = /^rail(-v)?(?:-(\d+))?$/.exec(type);
+    const holes = strip ? (strip[2] ? Number(strip[2]) : 50) : 0;
+    if (piece) {
+      if (piece[1] === 'core' && !piece[3]) add(cores, piece[2] as Kind);
+      else if (piece[1] === 'strip' && piece[3]) add(rails, piece[2] as Kind);
+    } else if (type in KINDS) add(whole, type as Kind);
+    // A rail on its own as long as a BB830's is one of its rails.
+    else if (holes === 50 || type === 'power-rail') add(rails, 'bb830');
+    else if (strip && holes >= 10 && holes <= 100 && holes % 5 === 0)
+      other.push({ name: `Power rail, ${holes} holes a row`, about: `${holes * 2} holes`, picture: 'rail' });
+    else if (type === 'mini') other.push({ name: 'Mini breadboard', about: '170 holes', picture: 'mini' });
   }
-  return [...out.values()];
+  const out: BoardInfo[] = [];
+  for (const k of Object.keys(KINDS) as Kind[]) {
+    const kind = KINDS[k];
+    let c = cores.get(k) ?? 0;
+    let r = rails.get(k) ?? 0;
+    const paired = Math.min(c, Math.floor(r / 2));
+    c -= paired;
+    r -= paired * 2;
+    const full = (whole.get(k) ?? 0) + paired;
+    if (full) out.push({ name: kind.name, about: `${kind.holes} holes`, picture: kind.picture, count: full });
+    if (c)
+      out.push({
+        name: `${kind.name} without rails`,
+        about: `${kind.holes - 2 * kind.rail} holes`,
+        picture: kind.core,
+        count: c,
+      });
+    if (r) out.push({ name: kind.railName, about: `${kind.rail} holes`, picture: 'rail', count: r });
+  }
+  for (const o of other) out.push({ ...o, count: 1 });
+  // One row per name: a split board and a whole one are both breadboards.
+  const byName = new Map<string, BoardInfo>();
+  for (const o of out) {
+    const had = byName.get(o.name);
+    if (had) had.count += o.count;
+    else byName.set(o.name, { ...o });
+  }
+  return [...byName.values()];
+}
+
+/** The boards to buy, first in a circuit's parts list, as the website lists them. */
+export function boardsOf(doc: unknown): BoardCount[] {
+  const boards = (doc as { boards?: { type?: unknown }[] } | null)?.boards;
+  if (!Array.isArray(boards)) return [];
+  return boardItems(boards).map((b) => ({ name: b.name, picture: b.picture, count: b.count }));
 }

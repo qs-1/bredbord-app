@@ -73,6 +73,7 @@ export const PART_IMAGES: Record<string, ImageSourcePropType> = {
   "bb": require('../../assets/parts/0632520f0b.png'),
   "core": require('../../assets/parts/58db5bb760.png'),
   "half": require('../../assets/parts/441f605b98.png'),
+  "halfCore": require('../../assets/parts/e6cc4748fd.png'),
   "mini": require('../../assets/parts/d2e490796e.png'),
   "rail": require('../../assets/parts/f0cd371841.png'),
   "bench": require('../../assets/parts/ec0bcf3ca1.png'),

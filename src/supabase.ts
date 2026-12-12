@@ -71,6 +71,8 @@ export interface RemoteCircuit {
   description: string;
   tags: string[];
   parts: Record<string, number>;
+  /** The document's boards, which a list's row carries so a circuit's Parts can show them at once. */
+  boards?: { type?: string }[] | null;
   doc?: unknown;
   picture_path: string | null;
   visibility: 'link' | 'public';

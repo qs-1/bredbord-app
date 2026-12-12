@@ -1,6 +1,6 @@
 // Parts list CSV export matching the website (src/shared/bom.ts): References, Quantity, Part, Description.
 import { PARTS } from './generated/parts';
-import { boardKind } from './parts';
+import { boardItems } from './parts';
 
 interface PartDoc {
   id: string;
@@ -9,7 +9,7 @@ interface PartDoc {
 }
 
 interface DocShape {
-  boards?: { type?: unknown; on?: unknown }[];
+  boards?: { type?: unknown }[];
   parts?: PartDoc[];
 }
 
@@ -120,17 +120,13 @@ export function partsCsv(raw: unknown): string {
   const doc = (raw ?? {}) as DocShape;
   const boards = Array.isArray(doc.boards) ? doc.boards : [];
   const parts = Array.isArray(doc.parts) ? doc.parts : [];
-  const types = boards.map((b) => String(b?.type ?? ''));
 
   const groups = new Map<string, { refs: string[]; part: string; about: string }>();
   let boardCount = 0;
-  for (const b of boards) {
-    const item = boardKind(b, types);
-    if (!item) continue;
-    const key = `board\n${item.name}`;
-    let g = groups.get(key);
-    if (!g) groups.set(key, (g = { refs: [], part: item.name, about: item.about }));
-    g.refs.push(`BB${++boardCount}`);
+  for (const item of boardItems(boards)) {
+    const refs: string[] = [];
+    for (let i = 0; i < item.count; i++) refs.push(`BB${++boardCount}`);
+    groups.set(`board\n${item.name}`, { refs, part: item.name, about: item.about });
   }
 
   const refCounts = new Map<string, number>();

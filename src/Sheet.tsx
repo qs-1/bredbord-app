@@ -1,9 +1,9 @@
 // A bottom sheet that behaves as Android's do: it follows the finger exactly, carries on with the
 // speed of a flick, and settles at one of its stops (shut, part open, fully open). It slides as one
 // piece on the phone's graphics side, so nothing is laid out again while it moves.
-import { forwardRef, useImperativeHandle, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useState, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { C, R } from './theme';
@@ -29,8 +29,14 @@ export const Sheet = forwardRef<
     children?: ReactNode;
     /** How much of it shows, frame by frame: for things that ride on top of it to follow it smoothly. */
     position?: SharedValue<number>;
+    /**
+     * The whole sheet is dragged, not only its header, and what's in it scrolls once it's taller than the
+     * top stop. With it, `onHeight` is told how tall the header and everything under it are.
+     */
+    dragAll?: boolean;
+    onHeight?: (height: number) => void;
   }
->(function Sheet({ stops, bottom, onSettle, header, children, position }, ref) {
+>(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight }, ref) {
   const { height: screen } = useWindowDimensions();
   const tallest = stops[stops.length - 1];
   /** How much shows now. */
@@ -42,10 +48,23 @@ export const Sheet = forwardRef<
   // so a list in it scrolls to its end at every stop, not only the tallest.
   const [at, setAt] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [bodyHeight, setBodyHeight] = useState(0);
+  // For the drag, on the graphics side: the stop it's at, whether the body overflows, how far it's scrolled.
+  const atTop = useSharedValue(false);
+  const overflows = useSharedValue(false);
+  const scrolled = useSharedValue(0);
+  const last = useSharedValue(0);
+  const moved = useSharedValue(false);
   const settle = (index: number): void => {
     setAt(index);
+    atTop.value = index === stops.length - 1;
     onSettle?.(index);
   };
+  const room = Math.max(0, (stops[at] || tallest) - headerHeight);
+  useEffect(() => {
+    overflows.value = !!dragAll && bodyHeight > room + 1;
+    atTop.value = at === stops.length - 1;
+  }, [dragAll, bodyHeight, room, at, stops.length, overflows, atTop]);
 
   useImperativeHandle(ref, () => ({
     go(index: number) {
@@ -55,18 +74,29 @@ export const Sheet = forwardRef<
   }));
 
   const pan = usePanGesture({
+    // Only an up or down drag: a sideways one is left to the row of choices it started on, and a tap to its button.
+    activeOffsetY: [-8, 8],
+    failOffsetX: [-16, 16],
     onBegin: () => {
       'worklet';
       from.value = shown.value;
+      last.value = 0;
+      moved.value = false;
     },
     onUpdate: (e) => {
       'worklet';
+      const dy = e.translationY - last.value;
+      last.value = e.translationY;
+      // Fully open with more below: the finger scrolls what's in it, until it's back at its start and pulled down.
+      if (overflows.value && atTop.value && (scrolled.value > 0 || (dy < 0 && shown.value >= tallest - 0.5))) return;
+      moved.value = true;
       // Past the top stop it gives a little, then holds.
-      const want = from.value - e.translationY;
-      shown.value = want > tallest ? tallest + (want - tallest) * 0.15 : Math.max(0, want);
+      const want = shown.value - dy * (shown.value > tallest ? 0.15 : 1);
+      shown.value = Math.max(0, want);
     },
     onDeactivate: (e) => {
       'worklet';
+      if (!moved.value) return;
       // Where a flick at this speed would carry it; the nearest stop to that is where it settles.
       const landing = shown.value - e.velocityY * 0.18;
       let best = 0;
@@ -83,19 +113,54 @@ export const Sheet = forwardRef<
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: -shown.value }] }));
 
   return (
-    <Animated.View
-      pointerEvents="box-none"
-      style={[s.sheet, { height: screen, bottom: bottom - screen }, style]}
-    >
-      <GestureDetector gesture={pan}>
-        <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
-          <View style={s.grip}>
-            <View style={s.bar} />
+    <Animated.View pointerEvents="box-none" style={[s.sheet, { height: screen, bottom: bottom - screen }, style]}>
+      {dragAll ? (
+        <GestureDetector gesture={pan}>
+          <View style={s.all}>
+            <View
+              onLayout={(e) => {
+                setHeaderHeight(e.nativeEvent.layout.height);
+                onHeight?.(e.nativeEvent.layout.height + bodyHeight);
+              }}
+            >
+              <View style={s.grip}>
+                <View style={s.bar} />
+              </View>
+              {header}
+            </View>
+            <ScrollView
+              style={{ maxHeight: room }}
+              simultaneousWith={pan}
+              scrollEnabled={at === stops.length - 1 && bodyHeight > room + 1}
+              overScrollMode="never"
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={(e) => void (scrolled.value = e.nativeEvent.contentOffset.y)}
+            >
+              <View
+                onLayout={(e) => {
+                  setBodyHeight(e.nativeEvent.layout.height);
+                  onHeight?.(headerHeight + e.nativeEvent.layout.height);
+                }}
+              >
+                {children}
+              </View>
+            </ScrollView>
           </View>
-          {header}
-        </View>
-      </GestureDetector>
-      <View style={{ maxHeight: Math.max(0, (stops[at] || tallest) - headerHeight) }}>{children}</View>
+        </GestureDetector>
+      ) : (
+        <>
+          <GestureDetector gesture={pan}>
+            <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
+              <View style={s.grip}>
+                <View style={s.bar} />
+              </View>
+              {header}
+            </View>
+          </GestureDetector>
+          <View style={{ maxHeight: room }}>{children}</View>
+        </>
+      )}
     </Animated.View>
   );
 });
@@ -113,6 +178,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     elevation: 12,
   },
+  all: { flex: 1 },
   grip: { height: 22, alignItems: 'center', justifyContent: 'center' },
   bar: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.line2 },
 });
