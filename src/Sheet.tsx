@@ -78,12 +78,14 @@ export const Sheet = forwardRef<
     },
   });
 
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: tallest - shown.value }] }));
+  // The sheet is a screen tall whatever its stops, its top resting on the tool bar, and only slides:
+  // sizing it from the stops let a new, taller card show fully open for a frame before the slide caught up.
+  const style = useAnimatedStyle(() => ({ transform: [{ translateY: -shown.value }] }));
 
   return (
     <Animated.View
       pointerEvents="box-none"
-      style={[s.sheet, { height: tallest + screen, bottom: bottom - screen }, style]}
+      style={[s.sheet, { height: screen, bottom: bottom - screen }, style]}
     >
       <GestureDetector gesture={pan}>
         <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
