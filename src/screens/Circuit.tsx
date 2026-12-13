@@ -4,9 +4,10 @@
 // of the maker's line and a sideways swipe step through it (trail.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { CommonActions } from '@react-navigation/native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Press } from '../Press';
 import { Overlay } from '../overlay';
@@ -36,6 +37,7 @@ import { askReport, confirmDelete, remixAndOpen } from '../menus';
 import {
   EXAMPLES,
   exampleParts,
+  exampleBoardsNow,
   examplePartsNow,
   examplePictureNow,
   readExampleDoc,
@@ -51,7 +53,7 @@ import { SchematicModal } from '../SchematicModal';
 import { SignInSheet } from '../SignIn';
 import { linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
-import { Button, Chip, IconButton, Person } from '../ui';
+import { ARRIVE, Button, Chip, FadeImage, IconButton, Person } from '../ui';
 import { ago } from './Home';
 
 interface Shown {
@@ -122,6 +124,14 @@ function shownNow(p: Screens['Circuit']): Shown | null {
   };
 }
 
+/** The boards, when they're known without reading the circuit (the parts are). */
+function boardsNow(p: Screens['Circuit']): BoardCount[] {
+  if (p.example !== undefined) return exampleBoardsNow(p.example) ?? [];
+  if (p.id) return circuitNow(p.id)?.boards ?? [];
+  const r = p.remote ? sharedNow(p.remote) : null;
+  return r?.boards ? boardsOf({ boards: r.boards }) : [];
+}
+
 /** A neighbour's picture (and an example's parts), read ahead so a step to it shows at once. */
 function warm(n: Stop): void {
   if (n.remote) {
@@ -166,7 +176,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const account = useAccount();
   const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
   /** Its boards, first in Parts, once its document is at hand (a shared one's is fetched when needed). */
-  const [boards, setBoards] = useState<BoardCount[]>([]);
+  const [boards, setBoards] = useState<BoardCount[]>(() => boardsNow(route.params));
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
   const [isLiked, setIsLiked] = useState(false);
@@ -184,8 +194,46 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   useEffect(() => navigation.addListener('focus', () => setStepsSeen((n) => n + 1)), [navigation]);
   const here: Stop = { id, example, remote: remoteId };
   const steps = stepsFrom(here);
-  const go = (dir: -1 | 1): void =>
-    void stepTo(here, dir).then((to) => to && navigation.replace('Circuit', { ...to, dir }));
+  // A step puts the next page on top and takes this one away once that has slid in. Replaced at once
+  // instead, this page's insides went before its slide out ended, and it slid out as an empty square.
+  // (A browser has no slide: there it's replaced.) A step taken while this page is still sliding in
+  // waits for the slide to end.
+  const settled = useRef(false);
+  const waiting = useRef<-1 | 1 | null>(null);
+  const step = (dir: -1 | 1): void =>
+    void stepTo(here, dir).then((to) => {
+      if (!to) return;
+      if (Platform.OS === 'web') navigation.replace('Circuit', { ...to, dir });
+      else navigation.push('Circuit', { ...to, dir, after: route.key });
+    });
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    const settle = (): void => {
+      if (settled.current) return;
+      settled.current = true;
+      const after = route.params.after;
+      if (after)
+        navigation.dispatch((state) => {
+          const routes = state.routes.filter((r) => r.key !== after);
+          return CommonActions.reset({ ...state, routes, index: routes.length - 1 });
+        });
+      const dir = waiting.current;
+      waiting.current = null;
+      if (dir) stepRef.current(dir);
+    };
+    // Not every slide reports its end (none is run without one, nor in a browser).
+    const later = setTimeout(settle, route.params.dir === 0 ? 0 : 700);
+    const off = navigation.addListener('transitionEnd', settle);
+    return () => {
+      clearTimeout(later);
+      off();
+    };
+  }, [navigation, route.params.dir, route.params.after]);
+  const go = (dir: -1 | 1): void => {
+    if (settled.current) step(dir);
+    else waiting.current = dir;
+  };
   useEffect(() => {
     const now: Stop = { id, example, remote: remoteId };
     const st = stepsFrom(now);
@@ -259,6 +307,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     if (example !== undefined) {
       const e = EXAMPLES[example];
       const parts = examplePartsNow(example) ?? (await exampleParts(example));
+      setBoards(exampleBoardsNow(example) ?? []);
       setC({
         name: e.name,
         description: '',
@@ -310,6 +359,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       info,
       remote: null,
     });
+    if (info.boards) setBoards(info.boards);
     const d = await readCircuit(info.id);
     setDoc(d);
     setBoards(boardsOf(d));
@@ -379,7 +429,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   };
 
   const editDetails = (): void =>
-    void (own ? navigation.navigate('Edit', { id: own.id }) : keepThen((info) => navigation.navigate('Edit', { id: info.id })));
+    void (own
+      ? navigation.navigate('Edit', { id: own.id })
+      : keepThen((info) => navigation.navigate('Edit', { id: info.id })));
 
   const edit = (): void =>
     void (own
@@ -437,7 +489,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const openSchematic = async (): Promise<void> => {
     try {
       const loaded = await ensureDoc();
-      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
+      if (!loaded)
+        return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
       setSchematicOpen(true);
     } catch {
       toast('Couldn’t get the schematic. Try again');
@@ -447,7 +500,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const downloadCsv = async (): Promise<void> => {
     try {
       const loaded = await ensureDoc();
-      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the parts list');
+      if (!loaded)
+        return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the parts list');
       const saved = await saveCsvToFile(c.name, partsCsv(loaded));
       if (saved) toast(`Saved ${saved}`);
     } catch (e) {
@@ -467,9 +521,12 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     ...boards.map((b) => ({ key: `board ${b.name}`, picture: b.picture, name: b.name, count: b.count })),
     ...parts.map(([part, count]) => ({ key: part, picture: part, name: partTitle(part), count })),
   ];
-  const partCols = Math.max(1, Math.floor((width - 32 + 8) / (172 + 8)));
+  // Two to a row even in a phone's browser, which is narrower than the app (360 against 411).
+  const partCols = Math.max(1, Math.floor((width - 32 + 8) / (150 + 8)));
   const colGap = 8;
-  const partWidth = partCols > 1 ? (width - 32 - colGap * (partCols - 1)) / partCols : undefined;
+  // A pixel spare: a phone's browser works in fractions of a pixel, and two that filled the row exactly
+  // came out a hair too wide, so the second wrapped.
+  const partWidth = partCols > 1 ? Math.floor((width - 33 - colGap * (partCols - 1)) / partCols) : undefined;
 
   const menu: { label: string; icon: IconName; bad?: boolean; run: () => void }[] = own
     ? [
@@ -515,9 +572,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <GestureDetector gesture={pan}>
         <View style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-            <View style={s.pic}>
-              {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
-            </View>
+            <View style={s.pic}>{c.picture && <FadeImage uri={c.picture} style={s.picImage} />}</View>
             <Text style={s.h2}>{c.name}</Text>
 
             <View style={s.byline}>
@@ -554,7 +609,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
               {own || mine ? (
                 <>
                   <Button label="Edit" icon="edit" main onPress={edit} />
-                  {own && <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />}
+                  {own && (
+                    <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />
+                  )}
                 </>
               ) : (
                 <Button label="Remix" icon="remix" main onPress={() => void remix()} />
@@ -593,15 +650,15 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                 </View>
                 <View style={s.parts}>
                   {allParts.map((item) => (
-                    <View
-                      key={item.key}
-                      style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}
-                    >
+                    <View key={item.key} style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}>
                       <PartPicture id={item.picture} width={44} />
-                      <Text style={s.partName} numberOfLines={1}>
+                      <Text style={s.partName} numberOfLines={2}>
                         {item.name}
                       </Text>
-                      <Text style={s.partCount}>×{'\u00a0'}{item.count}</Text>
+                      <Text style={s.partCount}>
+                        ×{'\u00a0'}
+                        {item.count}
+                      </Text>
                     </View>
                   ))}
                 </View>
@@ -618,7 +675,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             )}
 
             {from && (
-              <>
+              <Reanimated.View entering={ARRIVE}>
                 <Text style={s.sec}>Remixed from</Text>
                 <Press
                   style={s.mini}
@@ -626,9 +683,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                   onPress={() => from.open?.()}
                   android_ripple={{ color: C.press }}
                 >
-                  <View style={s.miniPic}>
-                    {from.picture && <Image source={{ uri: from.picture }} style={s.picImage} />}
-                  </View>
+                  <View style={s.miniPic}>{from.picture && <FadeImage uri={from.picture} style={s.picImage} />}</View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.miniName} numberOfLines={1}>
                       {from.name}
@@ -636,7 +691,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                     {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
                   </View>
                 </Press>
-              </>
+              </Reanimated.View>
             )}
           </ScrollView>
         </View>
@@ -711,7 +766,13 @@ const s = StyleSheet.create({
   about: { fontFamily: F.regular, fontSize: 15, lineHeight: 21, color: C.ink2, marginTop: 16 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   sec: { fontFamily: F.medium, fontSize: 13, color: C.ink3, marginTop: 24, marginBottom: 8 },
-  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 4 },
+  secRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 20,
+    marginBottom: 4,
+  },
   secTitle: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
   csvBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -728,7 +789,7 @@ const s = StyleSheet.create({
     paddingRight: 10,
     paddingVertical: 4,
   },
-  partName: { flex: 1, fontFamily: F.regular, fontSize: 13.5, color: C.ink },
+  partName: { flex: 1, fontFamily: F.regular, fontSize: 13.5, lineHeight: 17, color: C.ink },
   partCount: { fontFamily: F.regular, fontSize: 13.5, color: C.ink3 },
   mini: {
     flexDirection: 'row',

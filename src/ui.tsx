@@ -11,6 +11,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  type ImageStyle,
   type ScrollView,
   type StyleProp,
   type ViewStyle,
@@ -19,6 +20,7 @@ import { Press } from './Press';
 import { floorKey, setFloor } from './floor';
 import { setGlance } from './glance';
 import { LegacyScrollView } from 'react-native-gesture-handler';
+import { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Overlay } from './overlay';
 import { PartPicture } from './PartPicture';
@@ -26,6 +28,29 @@ import { Icon, type IconName } from './Px';
 import { C, F, FIXED, R } from './theme';
 
 export const EASE = Easing.bezier(0.22, 1, 0.36, 1);
+
+/** How something that arrives after the page is up comes in: a short fade, as the share sheet's copy does. */
+export const ARRIVE = FadeIn.duration(150);
+
+/**
+ * A picture that shows at once when it's ready at once (in memory or cached), and fades in when it
+ * arrives later, so it doesn't pop in.
+ */
+export function FadeImage({ uri, style }: { uri: string; style: StyleProp<ImageStyle> }) {
+  const asked = useRef(Date.now());
+  const opacity = useRef(new Animated.Value(0)).current;
+  return (
+    <Animated.Image
+      source={{ uri }}
+      style={[style, { opacity }]}
+      fadeDuration={0}
+      onLoad={() => {
+        if (Date.now() - asked.current < 80) opacity.setValue(1);
+        else Animated.timing(opacity, { toValue: 1, duration: 150, easing: EASE, useNativeDriver: true }).start();
+      }}
+    />
+  );
+}
 
 // ---------- The card ----------
 
@@ -73,9 +98,9 @@ export const Card = memo(function Card(p: CardProps) {
 export function CardBody(p: CardProps) {
   return (
     <>
-      {/* No fade-in: the long-press menu draws a copy of the card over it, and a copy whose picture fades in flickers. */}
-      <View style={s.pic}>
-        {p.picture ? <Image source={{ uri: p.picture }} style={s.picImage} fadeDuration={0} /> : null}
+      {/* Fades in only when it arrives late: the long-press menu draws a copy of the card over it, whose
+          picture is ready at once, and a copy that faded in would flicker. */}
+      <View style={s.pic}>{p.picture ? <FadeImage uri={p.picture} style={s.picImage} /> : null}
       </View>
       <View style={s.meta}>
         <Text style={s.chips} numberOfLines={1}>

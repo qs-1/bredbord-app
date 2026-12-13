@@ -60,7 +60,9 @@ import {
   useColumns,
   type CardProps,
   type MenuItem,
+  ARRIVE,
 } from '../ui';
+import Reanimated from 'react-native-reanimated';
 
 type At = { x: number; y: number; width: number; height: number };
 
@@ -373,7 +375,11 @@ function CommunityPage({
             <Text style={s.note}>{offline ? 'Community can’t be reached right now' : 'Nothing shared here yet'}</Text>
           )
         }
-        renderItem={({ item }) => <SharedCard item={item} width={cardWidth} open={openShared} onMenu={onMenu} />}
+        renderItem={({ item }) => (
+          <Reanimated.View entering={ARRIVE}>
+            <SharedCard item={item} width={cardWidth} open={openShared} onMenu={onMenu} />
+          </Reanimated.View>
+        )}
       />
 
       <BottomSheet open={filterOpen} onClose={() => setFilterOpen(false)}>
@@ -448,10 +454,18 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   // The browser's pages don't say when a swipe has come to rest: the tab follows the page in view. Not
   // while Home is hidden under another screen, where the browser reads the pages as scrolled to the start.
   const inView = useRef(true);
+  // A tab that was tapped, while the pages slide to it: until they're there, the tab stays the one tapped
+  // (it read as the old one halfway, and the tabs' text flashed).
+  const aimed = useRef<{ tab: number; until: number } | null>(null);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const id = x.addListener(({ value }) => {
-      if (inView.current) setTab(Math.round(value / Math.max(1, width)));
+      if (!inView.current) return;
+      const at = Math.round(value / Math.max(1, width));
+      const aim = aimed.current;
+      if (aim && Date.now() < aim.until && Math.abs(value - aim.tab * width) > 1) return;
+      aimed.current = null;
+      setTab(at);
     });
     return () => x.removeListener(id);
   }, [x, width]);
@@ -580,7 +594,10 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
             key={t}
             onPress={() => {
               pager.current?.scrollTo({ x: i * width, animated: true });
-              if (Platform.OS === 'web') setTab(i);
+              if (Platform.OS === 'web') {
+                aimed.current = { tab: i, until: Date.now() + 1000 };
+                setTab(i);
+              }
             }}
             style={s.tab}
             android_ripple={{ color: C.press }}

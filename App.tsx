@@ -56,8 +56,9 @@ export type Screens = {
   /**
    * `dir`: stepped to from the one before (1) or after (-1) it in a list, so it slides in from that
    * side; 0 is the same circuit put in place of itself (yours, opened from Community), so nothing moves.
+   * `after`: the page it was stepped to from, taken away once this one has slid in.
    */
-  Circuit: { id?: string; example?: number; remote?: string; code?: string; dir?: -1 | 0 | 1 };
+  Circuit: { id?: string; example?: number; remote?: string; code?: string; dir?: -1 | 0 | 1; after?: string };
   Edit: { id: string };
   You: undefined;
   About: undefined;

@@ -76,15 +76,15 @@ export interface BoardInfo {
 }
 
 const KINDS = {
-  bb830: { name: 'Breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Power rail' },
-  'bb830-split': { name: 'Breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Power rail' },
+  bb830: { name: 'Full breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Full power rail' },
+  'bb830-split': { name: 'Full breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Full power rail' },
   bb400: {
     name: 'Half breadboard',
     holes: 400,
     rail: 50,
     picture: 'half',
     core: 'halfCore',
-    railName: 'Half breadboard power rail',
+    railName: 'Half power rail',
   },
 } as const;
 type Kind = keyof typeof KINDS;
@@ -128,7 +128,7 @@ export function boardItems(boards: readonly { type?: unknown }[]): BoardInfo[] {
     if (full) out.push({ name: kind.name, about: `${kind.holes} holes`, picture: kind.picture, count: full });
     if (c)
       out.push({
-        name: `${kind.name} without rails`,
+        name: `${kind.name}, no rails`,
         about: `${kind.holes - 2 * kind.rail} holes`,
         picture: kind.core,
         count: c,

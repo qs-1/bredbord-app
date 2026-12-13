@@ -317,6 +317,28 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const web = useRef<DeskPageHandle>(null);
   const parts = useRef<SheetHandle>(null);
   const card = useRef<SheetHandle>(null);
+  const cardMoving = useRef(false);
+  const heldState = useRef<DeskState | null>(null);
+  // Either sheet moving keeps the desk from drawing (see the desk's hush), till both are at rest.
+  const movingSheets = useRef({ card: false, parts: false });
+  const hushFor = useCallback((sheet: 'card' | 'parts', moving: boolean) => {
+    const was = movingSheets.current.card || movingSheets.current.parts;
+    movingSheets.current[sheet] = moving;
+    const now = movingSheets.current.card || movingSheets.current.parts;
+    if (now !== was) web.current?.send({ type: 'hush', on: now });
+  }, []);
+  const partsMoved = useCallback((moving: boolean) => hushFor('parts', moving), [hushFor]);
+  const cardMoved = useCallback(
+    (moving: boolean) => {
+      cardMoving.current = moving;
+      hushFor('card', moving);
+      if (!moving && heldState.current) {
+        setState(heldState.current);
+        heldState.current = null;
+      }
+    },
+    [hushFor],
+  );
   const [state, setState] = useState<DeskState>(IDLE);
   const [partsOpen, setPartsOpen] = useState(false);
   // The part picked from the parts sheet that's waiting to be put down, shown in the hint bar (a phone has no hover).
@@ -620,7 +642,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         clock.set(m.text as string);
         return;
       case 'state':
-        setState(m as unknown as DeskState);
+        // Held while the card is dragged or settling: drawing it all again under the finger, several
+        // times a second while a circuit runs, made the drag stutter.
+        if (cardMoving.current) heldState.current = m as unknown as DeskState;
+        else setState(m as unknown as DeskState);
         return;
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
@@ -732,7 +757,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     screenHeight,
     stripOn,
     options.length,
-    pins,
+    !!pins,
     pinRows,
     sub,
     !!warning,
@@ -742,6 +767,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     code,
     !!about,
   ]);
+  // Kept as the same list while its heights are: a running circuit sends the selection again many times
+  // a second (a register's value), each a fresh copy, and a new list sent the card back to its stop each
+  // time, fighting a drag.
+  const stopsKey = cardStops.join(',');
   const cardTop = cardStops.length - 1;
   const [cardAt, setCardAt] = useState(0);
   // Fully open stays fully open as what's in it changes (About opened, a register's value); a new selection
@@ -780,7 +809,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       wantTop.current = false;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showCard, hasCard, cardStops, selectionKey],
+    [showCard, hasCard, stopsKey, selectionKey],
   );
   useEffect(() => {
     if (partsOpen) shutPanels();
@@ -1109,6 +1138,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         position={cardShown}
         stops={cardStops}
         dragAll
+        onMoving={cardMoved}
         onHeight={(h) => setCardHeight(Math.ceil(h) + 8)}
         bottom={TOOLS_HEIGHT + insets.bottom}
         onSettle={(i) => {
@@ -1262,6 +1292,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         ref={parts}
         stops={partStops}
         bottom={TOOLS_HEIGHT + insets.bottom}
+        onMoving={partsMoved}
         onSettle={(i) => setPartsOpen(i > 0)}
         header={<Text style={s.sheetTitle}>Parts</Text>}
       >

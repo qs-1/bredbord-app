@@ -2,6 +2,15 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.2.2
+
+- Cards and the parts sheet slide smoothly while a circuit runs
+- Swiping between circuits no longer flashes dark
+- Boards named Full and Half breadboard, power rail
+- Parts show with their boards at once
+- Remixed from and Community cards fade in
+- SR latch example removed
+
 ## 0.2.1
 
 - 6502 Hello world example

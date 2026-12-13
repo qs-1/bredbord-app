@@ -14,7 +14,7 @@ export interface Tile {
 export const CATALOGUE: Tile[] = [
   {
     "id": "bb",
-    "name": "Breadboard",
+    "name": "Full breadboard",
     "sub": "830 holes",
     "section": "Boards and power",
     "keywords": "bb830 full",
@@ -26,7 +26,7 @@ export const CATALOGUE: Tile[] = [
   },
   {
     "id": "bb-bare",
-    "name": "Breadboard without rails",
+    "name": "Full breadboard, no rails",
     "sub": "630 holes",
     "section": "Boards and power",
     "keywords": "bb830 630 bare core no rails",
@@ -62,7 +62,7 @@ export const CATALOGUE: Tile[] = [
   },
   {
     "id": "rail",
-    "name": "Power rail",
+    "name": "Full power rail",
     "sub": "+ and −",
     "section": "Boards and power",
     "keywords": "bus strip",

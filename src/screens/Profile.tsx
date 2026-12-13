@@ -12,7 +12,8 @@ import { ShareSheet } from '../ShareSheet';
 import { SignInSheet } from '../SignIn';
 import type { Profile as Person, RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
-import { IconButton, LiftMenu, Person as Picture, useColumns, type CardProps, type MenuItem } from '../ui';
+import Reanimated from 'react-native-reanimated';
+import { ARRIVE, IconButton, LiftMenu, Person as Picture, useColumns, type CardProps, type MenuItem } from '../ui';
 import { SharedCard } from './Home';
 import { setTrail } from '../trail';
 
@@ -29,6 +30,8 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
   const insets = useSafeAreaInsets();
   const { columns, cardWidth } = useColumns();
   const last = seen.get(route.params.username);
+  // Seen before this session: shown at once. Otherwise what arrives fades in.
+  const [arrive] = useState(() => (last ? undefined : ARRIVE));
   const [who, setWho] = useState<Person | null | undefined>(last?.who);
   // null until loaded: the counts stay blank instead of showing 0.
   const [circuits, setCircuits] = useState<RemoteCircuit[] | null>(last?.circuits ?? null);
@@ -80,7 +83,7 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
           ListHeaderComponent={
             who ? (
-              <View style={s.who}>
+              <Reanimated.View entering={arrive} style={s.who}>
                 <Picture part={who.picture} size={72} />
                 <Text style={s.name}>{who.username}</Text>
                 <Text style={s.sub}>{joined(who.created_at)}</Text>
@@ -89,20 +92,22 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
                   <Count n={likes} label="likes" />
                   <Count n={remixes} label="remixes" />
                 </View>
-              </View>
+              </Reanimated.View>
             ) : undefined
           }
           renderItem={({ item }) => (
-            <SharedCard
-              item={item}
-              width={cardWidth}
-              noMaker
-              open={(to) => {
-                setTrail((circuits ?? []).map((r) => ({ remote: r.id })));
-                navigation.push('Circuit', to);
-              }}
-              onMenu={openMenu}
-            />
+            <Reanimated.View entering={arrive}>
+              <SharedCard
+                item={item}
+                width={cardWidth}
+                noMaker
+                open={(to) => {
+                  setTrail((circuits ?? []).map((r) => ({ remote: r.id })));
+                  navigation.push('Circuit', to);
+                }}
+                onMenu={openMenu}
+              />
+            </Reanimated.View>
           )}
         />
       )}
