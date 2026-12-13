@@ -15,7 +15,7 @@ import {
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import { C, R } from './theme';
 
 export interface SheetHandle {
@@ -45,7 +45,10 @@ export const Sheet = forwardRef<
      */
     dragAll?: boolean;
     onHeight?: (height: number) => void;
-    /** Told when a drag starts moving it (true), and when it has come to rest after one (false). */
+    /**
+     * Told when a finger comes down on it or it starts to slide (true), and when it's let go and has come
+     * to rest (false).
+     */
     onMoving?: (moving: boolean) => void;
   }
 >(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight, onMoving }, ref) {
@@ -100,17 +103,45 @@ export const Sheet = forwardRef<
   movingRef.current = onMoving;
   const movingNow = useCallback((moving: boolean) => movingRef.current?.(moving), []);
   const stopsKey = stops.join(',');
+  // Whether it's moving is worked out here on the graphics side, where the touches and the slides are, so
+  // the two never cross on the way: touched (from the moment the finger comes down, so whatever waits
+  // for it is told before it moves) or sliding. Each slide has a number; one cut short by the next
+  // doesn't say it has ended.
+  const touched = useSharedValue(false);
+  const sliding = useSharedValue(false);
+  const slide = useSharedValue(0);
+  const told = useSharedValue(false);
+  const tell = useCallback(() => {
+    'worklet';
+    const now = touched.value || sliding.value;
+    if (now === told.value) return;
+    told.value = now;
+    scheduleOnRN(movingNow, now);
+  }, [touched, sliding, told, movingNow]);
+  const slideTo = useCallback(
+    (to: number, velocity: number) => {
+      'worklet';
+      const n = slide.value + 1;
+      slide.value = n;
+      sliding.value = true;
+      tell();
+      shown.value = withSpring(to, { ...SPRING, velocity }, () => {
+        'worklet';
+        if (slide.value !== n) return;
+        sliding.value = false;
+        tell();
+      });
+    },
+    [slide, sliding, shown, tell],
+  );
 
   useImperativeHandle(ref, () => ({
     go(index: number) {
       const to = stops[index] ?? 0;
-      if (Math.abs(shown.value - to) > 0.5) {
-        movingNow(true);
-        shown.value = withSpring(to, SPRING, () => {
-          'worklet';
-          scheduleOnRN(movingNow, false);
-        });
-      }
+      scheduleOnUI(() => {
+        'worklet';
+        if (Math.abs(shown.value - to) > 0.5) slideTo(to, 0);
+      });
       settle(index);
     },
   }));
@@ -126,6 +157,8 @@ export const Sheet = forwardRef<
         last.value = 0;
         moved.value = false;
         onHead.value = e.y <= headTall.value;
+        touched.value = true;
+        tell();
       },
       onUpdate: (e: { translationY: number }) => {
         'worklet';
@@ -142,10 +175,11 @@ export const Sheet = forwardRef<
         // Past the top stop it gives a little, then holds.
         const want = shown.value - dy * (shown.value > tallest ? 0.15 : 1);
         shown.value = Math.max(0, want);
-        // After the move: that stops a spring still running, which says it has ended (false) first.
+        // The finger has it now: a slide still running stops here.
         if (!moved.value) {
+          slide.value += 1;
+          sliding.value = false;
           if (!dragAll) scheduleOnRN(setDragging, true);
-          scheduleOnRN(movingNow, true);
         }
         moved.value = true;
       },
@@ -158,11 +192,13 @@ export const Sheet = forwardRef<
         for (let i = 1; i < stops.length; i++) {
           if (Math.abs(stops[i] - landing) < Math.abs(stops[best] - landing)) best = i;
         }
-        shown.value = withSpring(stops[best], { ...SPRING, velocity: -e.velocityY }, () => {
-          'worklet';
-          scheduleOnRN(movingNow, false);
-        });
+        slideTo(stops[best], -e.velocityY);
         scheduleOnRN(settleNow, best);
+      },
+      onFinalize: () => {
+        'worklet';
+        touched.value = false;
+        tell();
       },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
