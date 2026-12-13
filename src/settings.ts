@@ -1,7 +1,7 @@
 // The app's settings (the You screen), kept on the phone. Read once, then held here; every screen
 // that uses them hears when one changes.
 import { useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 
 export interface Settings {
   graphics: 'high' | 'low';

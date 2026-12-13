@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Overlay } from './overlay';
 import { PartPicture } from './PartPicture';
 import { Icon, type IconName } from './Px';
-import { C, F, R } from './theme';
+import { C, F, FIXED, R } from './theme';
 
 export const EASE = Easing.bezier(0.22, 1, 0.36, 1);
 
@@ -535,7 +535,7 @@ export function Button({
 }) {
   return (
     <Press
-      style={[s.btn, main && s.btnMain, !label && { width: 48, flex: 0 }, style]}
+      style={[s.btn, main && s.btnMain, !label && { width: 48, ...FIXED }, style]}
       onPress={onPress}
       android_ripple={{ color: main ? '#3a3733' : C.press }}
       accessibilityLabel={a11y ?? label}
@@ -698,7 +698,7 @@ export const s = StyleSheet.create({
     gap: 8,
     overflow: 'hidden',
   },
-  btnMain: { flex: 0, paddingHorizontal: 20, backgroundColor: C.ink, borderColor: C.ink },
+  btnMain: { ...FIXED, paddingHorizontal: 20, backgroundColor: C.ink, borderColor: C.ink },
   btnText: { fontFamily: F.medium, fontSize: 15, color: C.ink },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

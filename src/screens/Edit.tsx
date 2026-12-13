@@ -4,7 +4,8 @@
 // as soon as it's taken, and who can open it changes when it's picked, as in Share.
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { alert } from '../dialog';
-import { BackHandler, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BackHandler } from '../back';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';

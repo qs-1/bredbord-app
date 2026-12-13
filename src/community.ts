@@ -157,7 +157,9 @@ export async function getShared(by: { id?: string; code?: string }): Promise<Rem
 export async function getOriginal(id: string): Promise<RemoteCircuit | null> {
   if (!supabase) return null;
   const { data } = await supabase.from('circuits').select(LIST_COLUMNS).eq('id', id).maybeSingle();
-  return (data as unknown as RemoteCircuit | null) ?? null;
+  const row = (data as unknown as RemoteCircuit | null) ?? null;
+  if (row) seen.set(row.id, row);
+  return row;
 }
 
 export async function liked(circuitId: string): Promise<boolean> {

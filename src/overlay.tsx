@@ -2,7 +2,8 @@
 // window of its own on Android: it shows a frame late (so animations started with it jump), and the
 // keyboard covers what's in it without telling the app how tall it is.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { BackHandler } from './back';
 
 let entries: { id: number; node: ReactNode }[] = [];
 let nextId = 1;

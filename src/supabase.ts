@@ -4,7 +4,7 @@
 // The sign-in session is kept encrypted on the phone (SecureStore), split into pieces because each
 // stored value can only be about 2 KB.
 import 'react-native-url-polyfill/auto';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -44,8 +44,10 @@ const secureStorage = {
 export const supabase: SupabaseClient | null =
   URL && KEY
     ? createClient(URL, KEY, {
+        // On the website the session is the site's own (localStorage, under the site's key), so signing
+        // in on any of its pages signs in on all of them.
         auth: {
-          storage: secureStorage,
+          ...(Platform.OS === 'web' ? { storageKey: 'bredbord-auth' } : { storage: secureStorage }),
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: false,

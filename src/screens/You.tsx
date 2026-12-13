@@ -2,7 +2,7 @@
 // Bredbord. Delete account sits last. Reached from the person's own page, or from Home when signed out.
 import { useState } from 'react';
 import { alert, note } from '../dialog';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../Px';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -148,13 +148,16 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         <Group label="Bredbord">
           <Row first label="About Bredbord" chevron onPress={() => navigation.navigate('About')} />
           <Row label="Report a problem" chevron onPress={() => void Linking.openURL(LINKS.issues)} />
-          <Row
-            label="Version"
-            value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version}
-            sub={update ? `${update.version} is out` : undefined}
-            chevron={!!update}
-            onPress={update ? () => void Linking.openURL(update.url) : undefined}
-          />
+          {/* The app's version: the website has none of its own to show. */}
+          {Platform.OS !== 'web' && (
+            <Row
+              label="Version"
+              value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version}
+              sub={update ? `${update.version} is out` : undefined}
+              chevron={!!update}
+              onPress={update ? () => void Linking.openURL(update.url) : undefined}
+            />
+          )}
         </Group>
 
         {account.session && (

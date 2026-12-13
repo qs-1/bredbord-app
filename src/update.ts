@@ -2,7 +2,8 @@
 // and nowhere else: no pop-ups, no badges. Asked at most twice a day, the answer kept on the phone;
 // with no network it says nothing.
 import { useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
+import AsyncStorage from './storage';
 import { expo } from '../app.json';
 
 const PAGE = 'https://github.com/qs-1/bredbord-app/releases/latest';
@@ -86,6 +87,8 @@ export function useUpdate(): Update | null {
   const [update, setUpdate] = useState<Update | null>(null);
   useEffect(() => {
     let live = true;
+    // The website is always the newest: nothing to update.
+    if (Platform.OS === 'web') return;
     void check().then((u) => live && setUpdate(u));
     return () => {
       live = false;

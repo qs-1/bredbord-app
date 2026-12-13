@@ -5,10 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { note } from '../dialog';
 import {
   Animated,
-  BackHandler,
   FlatList,
   Image,
   Linking,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -18,12 +18,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { BackHandler } from '../back';
 import { Press } from '../Press';
 import Reanimated, { FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { TILE_IMAGES } from '../generated/images';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { DeskPage, type DeskPageHandle } from '../DeskPage';
 import {
   CodeEditor,
   CodeRow,
@@ -38,8 +39,6 @@ import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
 import { ProblemsPanel, ProblemsPill, type Problem } from '../Problems';
 import { Stepper, type StepperSpec } from '../Stepper';
 import { Slider } from '../Slider';
-import { TEST_BUILD } from '../test-build';
-import { useAssets } from 'expo-asset';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -315,8 +314,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const settings = useSettings();
   const lastBump = useRef(0);
   const insets = useSafeAreaInsets();
-  const [assets] = useAssets([require('../../assets/desk.html')]);
-  const web = useRef<WebView<object>>(null);
+  const web = useRef<DeskPageHandle>(null);
   const parts = useRef<SheetHandle>(null);
   const card = useRef<SheetHandle>(null);
   const [state, setState] = useState<DeskState>(IDLE);
@@ -371,7 +369,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const saved = useRef<Promise<string> | null>(id ? Promise.resolve(id) : null);
 
   const send = useCallback((message: object): void => {
-    web.current?.injectJavaScript(`window.bredbord&&window.bredbord.send(${JSON.stringify(message)});true;`);
+    web.current?.send(message);
   }, []);
 
   // Changed by hand since the picture was last taken.
@@ -390,6 +388,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     send({ type: 'picture', view: 'top' });
     return true;
   }, [send]);
+
+  const pictureLater = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(pictureLater.current), []);
 
   const leave = useCallback((): void => {
     if (leaving.current) return;
@@ -555,14 +556,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // The screen stays on while the circuit runs, if that's wanted.
   useEffect(() => {
     if (!(state.on && settings.keepAwake)) return;
-    void activateKeepAwakeAsync('power');
-    return () => void deactivateKeepAwake('power');
+    // A browser may say no (a page in the background, or one it doesn't trust): the screen just sleeps.
+    activateKeepAwakeAsync('power').catch(() => undefined);
+    return () => void deactivateKeepAwake('power').catch(() => undefined);
   }, [state.on, settings.keepAwake]);
 
-  const onMessage = (e: WebViewMessageEvent): void => {
+  const onMessage = (data: string): void => {
     let m: { type: string; [key: string]: unknown };
     try {
-      m = JSON.parse(e.nativeEvent.data);
+      m = JSON.parse(data);
     } catch {
       return;
     }
@@ -597,6 +599,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         docNow.current = doc;
         if (saved.current) void saved.current.then((to) => saveCircuit(to, doc));
         else saved.current = keepExample(doc);
+        // In a browser, Back leaves at once, with no time to ask for a picture on the way out: it's
+        // taken a moment after the circuit stops changing instead.
+        if (Platform.OS === 'web') {
+          clearTimeout(pictureLater.current);
+          pictureLater.current = setTimeout(() => void refreshPicture(), 1200);
+        }
         return;
       }
       case 'code':
@@ -655,6 +663,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       else if (partsOpen) parts.current?.go(0);
       else if (state.task) send({ type: 'cancel' });
       else if (state.selection) send({ type: 'deselect' });
+      // A browser's Back goes on by itself: held back and then sent on, its history loses its place.
+      // The picture has been taken already, a moment after the last change.
+      else if (Platform.OS === 'web') return false;
       else leave();
       return true;
     });
@@ -788,7 +799,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     setPinAt(next);
     send({ type: 'pin', index: next });
   };
-  const uri = assets?.[0]?.localUri;
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
@@ -850,24 +860,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         style={s.desk}
         onLayout={(e) => setDeskSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
-        {uri && (
-          <WebView<object>
-            ref={web}
-            source={{ uri }}
-            webviewDebuggingEnabled={TEST_BUILD}
-            originWhitelist={['*']}
-            allowFileAccess
-            allowFileAccessFromFileURLs
-            javaScriptEnabled
-            domStorageEnabled={false}
-            overScrollMode="never"
-            bounces={false}
-            setBuiltInZoomControls={false}
-            textZoom={100}
-            style={{ backgroundColor: C.desk }}
-            onMessage={onMessage}
-          />
-        )}
+        <DeskPage ref={web} page="desk" style={{ backgroundColor: C.desk }} onMessage={onMessage} />
         {!!deskNote && (
           <Animated.View
             pointerEvents="none"

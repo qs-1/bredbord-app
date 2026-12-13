@@ -2,10 +2,15 @@
 // screen shows in a web view). See docs/APP-PLAN.md in the main project.
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import {
+  DefaultTheme,
+  NavigationContainer,
+  createNavigationContainerRef,
+  getActionFromState,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AtkinsonHyperlegibleMono_400Regular } from '@expo-google-fonts/atkinson-hyperlegible-mono/400Regular';
 import { AtkinsonHyperlegibleNext_400Regular } from '@expo-google-fonts/atkinson-hyperlegible-next/400Regular';
@@ -22,10 +27,13 @@ import { Home } from './src/screens/Home';
 import { Profile } from './src/screens/Profile';
 import { Workbench } from './src/screens/Workbench';
 import { You } from './src/screens/You';
+import { browserBack } from './src/back';
+import { linking, prepareHistory, takeDeepLink } from './src/links';
 import { C } from './src/theme';
 
 export type Screens = {
-  Home: undefined;
+  /** `mine`: open on My circuits (the website's /mine). */
+  Home: { tab?: 'mine' } | undefined;
   /**
    * A circuit from the list by its `id`, or a built-in `example` or a shared circuit (`remote`, its
    * id online) to look at: kept (as a remix) once it's changed, or at once with `keep`. A `fresh` one
@@ -57,6 +65,24 @@ export type Screens = {
 };
 
 const Stack = createNativeStackNavigator<Screens>();
+const web = Platform.OS === 'web';
+const nav = createNavigationContainerRef<Screens>();
+if (web) prepareHistory();
+
+/** On the website, the screen the address named, opened over Community (links.ts). */
+function openDeepLink(): void {
+  const path = takeDeepLink();
+  const getState = linking.getStateFromPath;
+  if (!path || !getState) return;
+  // onReady comes before the browser's history has Home's entry: opened at once, the screen would take
+  // Home's place in it, and Back would leave the site.
+  setTimeout(() => {
+    if (!nav.isReady()) return;
+    const state = getState(path, linking.config);
+    const action = state && getActionFromState(state, linking.config);
+    if (action) nav.dispatch(action);
+  }, 0);
+}
 const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: C.bar } };
 
 export default function App() {
@@ -70,8 +96,18 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <NavigationContainer theme={theme}>
-          <Stack.Navigator screenOptions={{ headerShown: false, animation: 'ios_from_right' }}>
+        <NavigationContainer
+          ref={nav}
+          theme={theme}
+          linking={web ? linking : undefined}
+          onReady={web ? openDeepLink : undefined}
+          documentTitle={{ formatter: () => 'Bredbord' }}
+        >
+          <Stack.Navigator
+            screenOptions={{ headerShown: false, animation: 'ios_from_right' }}
+            // The browser's Back closes what's open on the screen before the screen itself, as Android's does.
+            screenListeners={web ? { beforeRemove: (e) => void (browserBack() && e.preventDefault()) } : undefined}
+          >
             <Stack.Screen name="Home" component={Home} />
             <Stack.Screen name="Workbench" component={Workbench} />
             <Stack.Screen

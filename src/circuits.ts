@@ -5,7 +5,8 @@
 //
 // The list (everything but the documents) is one small entry, read to draw the home screen; each
 // circuit's document and its picture are entries of their own, read only when wanted.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
+import { importSiteCircuits } from './siteImport';
 import { partsOf, type PartCounts } from './parts';
 
 /** Who can open a circuit: its owner only, anyone with its link, or everyone (in Community). */
@@ -118,7 +119,7 @@ function upgrade(c: Partial<CircuitInfo> & { id: string; name: string }): Circui
 async function all(): Promise<CircuitInfo[]> {
   if (!cache) {
     try {
-      const raw = JSON.parse((await AsyncStorage.getItem(LIST)) ?? '[]') as CircuitInfo[];
+      const raw = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(LIST)) ?? '[]') as CircuitInfo[];
       cache = raw.map(upgrade);
     } catch {
       cache = [];
@@ -286,7 +287,7 @@ let binCache: Binned[] | null = null;
 async function bin(): Promise<Binned[]> {
   if (!binCache) {
     try {
-      binCache = JSON.parse((await AsyncStorage.getItem(BIN)) ?? '[]') as Binned[];
+      binCache = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(BIN)) ?? '[]') as Binned[];
     } catch {
       binCache = [];
     }
@@ -355,7 +356,7 @@ async function dropCircuit(id: string): Promise<void> {
 export type Gone = NonNullable<CircuitInfo['remote']>;
 export async function readGone(): Promise<Gone[]> {
   try {
-    return JSON.parse((await AsyncStorage.getItem(GONE)) ?? '[]') as Gone[];
+    return JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(GONE)) ?? '[]') as Gone[];
   } catch {
     return [];
   }

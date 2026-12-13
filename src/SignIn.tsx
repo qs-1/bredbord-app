@@ -2,9 +2,10 @@
 // Google (Android's account picker), then, the first time, a name. NameGate asks for the name when
 // someone is signed in without one and no sheet is showing (the app closed before they picked one).
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { canSignIn, typingName, createProfile, nameProblem, signInWithGoogle, useAccount } from './account';
-import { C, F } from './theme';
+import { GoogleWebButton } from './GoogleWebButton';
+import { C, F, FIXED } from './theme';
 import { BottomSheet, Button } from './ui';
 
 type Step = 'choose' | 'name';
@@ -80,7 +81,11 @@ export function SignInSheet({
         {!canSignIn && <Text style={s.problem}>Signing in isn’t set up in this build</Text>}
 
         {step === 'choose' && canSignIn && (
-          <Button label="Continue with Google" main style={s.full} onPress={() => void run(signInWithGoogle)} />
+          Platform.OS === 'web' ? (
+            <GoogleWebButton onBusy={setBusy} onProblem={setProblem} />
+          ) : (
+            <Button label="Continue with Google" main style={s.full} onPress={() => void run(signInWithGoogle)} />
+          )
         )}
 
         {step === 'name' && (
@@ -130,7 +135,7 @@ export function SignInSheet({
 const s = StyleSheet.create({
   box: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   title: { fontFamily: F.medium, fontSize: 17, color: C.ink, marginBottom: 8 },
-  full: { flex: 0 },
+  full: { ...FIXED },
   input: {
     height: 48,
     backgroundColor: C.card,

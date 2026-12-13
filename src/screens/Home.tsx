@@ -12,10 +12,12 @@ import {
   TextInput,
   View,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
 import { Press } from '../Press';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { useAccount } from '../account';
@@ -426,7 +428,7 @@ function CommunityPage({
   );
 }
 
-export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
+export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Home'>) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { columns, cardWidth } = useColumns();
@@ -437,7 +439,36 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
   const myChips = useRef<ComponentRef<typeof ScrollView>>(null);
   // How far the pages have been swiped; the line under the tabs rides on it.
   const x = useRef(new Animated.Value(0)).current;
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(route.params?.tab === 'mine' ? 1 : 0);
+  // On the website the tab is in the address (/community or /mine).
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    if ((route.params?.tab === 'mine') !== (tab === 1)) navigation.setParams({ tab: tab === 1 ? 'mine' : undefined });
+  }, [tab, navigation, route.params?.tab]);
+  // The browser's pages don't say when a swipe has come to rest: the tab follows the page in view. Not
+  // while Home is hidden under another screen, where the browser reads the pages as scrolled to the start.
+  const inView = useRef(true);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const id = x.addListener(({ value }) => {
+      if (inView.current) setTab(Math.round(value / Math.max(1, width)));
+    });
+    return () => x.removeListener(id);
+  }, [x, width]);
+  const tabNow = useRef(tab);
+  tabNow.current = tab;
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web') return;
+      inView.current = true;
+      // Hidden, the pages read as scrolled to the start, and the line under the tabs went with them.
+      x.setValue(tabNow.current * width);
+      pager.current?.scrollTo({ x: tabNow.current * width, animated: false });
+      return () => {
+        inView.current = false;
+      };
+    }, [width, x]),
+  );
   const [circuits, setCircuits] = useState<CircuitInfo[]>([]);
   const [binned, setBinned] = useState<Binned[]>([]);
   const [examplesStamp, setExamplesStamp] = useState(0);
@@ -547,7 +578,10 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
         {TABS.map((t, i) => (
           <Press
             key={t}
-            onPress={() => pager.current?.scrollTo({ x: i * width, animated: true })}
+            onPress={() => {
+              pager.current?.scrollTo({ x: i * width, animated: true });
+              if (Platform.OS === 'web') setTab(i);
+            }}
             style={s.tab}
             android_ripple={{ color: C.press }}
           >
@@ -570,6 +604,8 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
         waitFor={[communityChips, examplesRow, myChips]}
         scrollEnabled={!menu}
         horizontal
+        // In a browser the pages are only as tall as what's in them unless told: the + rides up the screen.
+        contentContainerStyle={Platform.OS === 'web' ? s.pagesWeb : undefined}
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         overScrollMode="never"
@@ -577,7 +613,7 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { x } } }], { useNativeDriver: true })}
         onMomentumScrollEnd={(e) => setTab(Math.round(e.nativeEvent.contentOffset.x / width))}
       >
-        <View style={{ width }}>
+        <View style={[{ width }, Platform.OS === 'web' && s.pagesWeb]}>
           <CommunityPage
             columns={columns}
             cardWidth={cardWidth}
@@ -591,7 +627,7 @@ export function Home({ navigation }: NativeStackScreenProps<Screens, 'Home'>) {
           />
         </View>
 
-        <View style={{ width }}>
+        <View style={[{ width }, Platform.OS === 'web' && s.pagesWeb]}>
           <FilterRow
             choices={QUICK}
             on={quick}
@@ -766,6 +802,7 @@ const s = StyleSheet.create({
   gridRow: { gap: 12, paddingHorizontal: 16, marginBottom: 12 },
   note: { fontFamily: F.regular, fontSize: 15, color: C.ink3, padding: 24, textAlign: 'center' },
   binNote: { fontFamily: F.regular, fontSize: 13, color: C.ink3, paddingHorizontal: 16, paddingBottom: 12 },
+  pagesWeb: { height: '100%' },
   fab: {
     position: 'absolute',
     right: 20,
