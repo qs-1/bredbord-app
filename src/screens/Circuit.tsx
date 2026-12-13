@@ -293,7 +293,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         remote: r,
       });
       setDoc(r.doc ?? null);
-      setBoards(boardsOf(r.doc));
+      setBoards(boardsOf(r.doc ?? { boards: r.boards }));
       setLikes(r.like_count);
       setIsLiked(await liked(r.id));
       await originalOf(null, r.is_remix, r.remix_of);

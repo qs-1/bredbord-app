@@ -11,7 +11,7 @@ import { note } from './dialog';
 import { Icon, type IconName } from './Px';
 import { SignInSheet } from './SignIn';
 import { linkFor } from './supabase';
-import { C, F } from './theme';
+import { C, F, FIXED } from './theme';
 import { BottomSheet, Button, Row, SheetHead } from './ui';
 
 export const VISIBILITY: Record<Visibility, { label: string; icon: IconName }> = {
@@ -131,6 +131,6 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   slot: { height: 48, marginHorizontal: 16, marginTop: 14, justifyContent: 'center' },
-  copy: { flex: 0 },
+  copy: { ...FIXED },
   none: { fontFamily: F.regular, fontSize: 13, color: C.ink3, textAlign: 'center' },
 });

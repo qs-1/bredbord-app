@@ -18,7 +18,7 @@ import { fetchPicture, pictureUrl, supabase, type Profile, type RemoteCircuit } 
 import { push, syncNow } from './sync';
 
 const LIST_COLUMNS =
-  'id, owner, link_code, title, description, tags, parts, picture_path, visibility, remix_of, is_remix, like_count, remix_count, created_at, updated_at, maker:profiles!circuits_owner_fkey(username, picture)';
+  'id, owner, link_code, title, description, tags, parts, boards:doc->boards, picture_path, visibility, remix_of, is_remix, like_count, remix_count, created_at, updated_at, maker:profiles!circuits_owner_fkey(username, picture)';
 
 const need = () => {
   if (!supabase) throw new Error('The community isn’t set up in this build');
@@ -157,7 +157,9 @@ export async function getShared(by: { id?: string; code?: string }): Promise<Rem
 export async function getOriginal(id: string): Promise<RemoteCircuit | null> {
   if (!supabase) return null;
   const { data } = await supabase.from('circuits').select(LIST_COLUMNS).eq('id', id).maybeSingle();
-  return (data as unknown as RemoteCircuit | null) ?? null;
+  const row = (data as unknown as RemoteCircuit | null) ?? null;
+  if (row) seen.set(row.id, row);
+  return row;
 }
 
 export async function liked(circuitId: string): Promise<boolean> {

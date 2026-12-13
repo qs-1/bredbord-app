@@ -2,15 +2,12 @@
 // says what it holds, and takes its picture. Shown nowhere; it goes away when it's done.
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
-import { TEST_BUILD } from './test-build';
-import { useAssets } from 'expo-asset';
+import { DeskPage, type DeskPageHandle } from './DeskPage';
 import { missingExamples, saveExample } from './examples';
 
 export function ExampleMaker() {
   const [todo, setTodo] = useState<number[] | null>(null);
-  const [assets] = useAssets([require('../assets/desk.html')]);
-  const web = useRef<WebView<object>>(null);
+  const web = useRef<DeskPageHandle>(null);
   const doc = useRef<unknown>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -21,15 +18,13 @@ export function ExampleMaker() {
     };
   }, []);
 
-  const send = (message: object): void =>
-    web.current?.injectJavaScript(`window.bredbord&&window.bredbord.send(${JSON.stringify(message)});true;`) ??
-    undefined;
+  const send = (message: object): void => web.current?.send(message);
 
-  const onMessage = (e: WebViewMessageEvent): void => {
+  const onMessage = (data: string): void => {
     if (!todo?.length) return;
     let m: { type: string; doc?: unknown; jpeg?: string };
     try {
-      m = JSON.parse(e.nativeEvent.data);
+      m = JSON.parse(data);
     } catch {
       return;
     }
@@ -47,23 +42,13 @@ export function ExampleMaker() {
     }
   };
 
-  const uri = assets?.[0]?.localUri;
-  if (!uri || !todo?.length) return null;
+  if (!todo?.length) return null;
   return (
     <View
       pointerEvents="none"
       style={{ position: 'absolute', left: 0, bottom: 0, width: 480, height: 360, opacity: 0 }}
     >
-      <WebView<object>
-        ref={web}
-        source={{ uri }}
-        webviewDebuggingEnabled={TEST_BUILD}
-        originWhitelist={['*']}
-        allowFileAccess
-        allowFileAccessFromFileURLs
-        javaScriptEnabled
-        onMessage={onMessage}
-      />
+      <DeskPage ref={web} page="desk" onMessage={onMessage} />
     </View>
   );
 }

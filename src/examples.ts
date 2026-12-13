@@ -1,7 +1,7 @@
 // The desk's built-in examples ("From Bredbord"), in its order (src/app/example.ts in the main project).
 // Their documents and pictures are made by the desk itself the first time the app runs (ExampleMaker)
 // and kept here, so their cards have pictures and their pages list their parts.
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import AsyncStorage from './storage';
 import { partsOf, type PartCounts } from './parts';
 
 export const EXAMPLES: { name: string }[] = [
@@ -11,6 +11,7 @@ export const EXAMPLES: { name: string }[] = [
   { name: '4-bit register' },
   { name: '8-bit computer clock' },
   { name: 'SR latch' },
+  { name: '6502 Hello world' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */

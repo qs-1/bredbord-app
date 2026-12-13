@@ -1,4 +1,5 @@
 // Bredbord's colours, type and shape (docs/DESIGN.md section 5), for native screens.
+import { Platform } from 'react-native';
 export const C = {
   ink: '#1f1d1a',
   ink2: '#57524a',
@@ -35,3 +36,10 @@ export const F = {
 } as const;
 
 export const R = { control: 6, card: 10, sheet: 14 } as const;
+
+/**
+ * Sized by its own content or width, never stretched or squeezed. `flex: 0` says this on the phone, but
+ * in a browser it becomes a zero starting size that shrinks a button to nothing.
+ */
+export const FIXED =
+  Platform.OS === 'web' ? ({ flex: 'none' } as unknown as { flex: number }) : ({ flex: 0 } as const);

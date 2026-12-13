@@ -1,6 +1,6 @@
 // About Bredbord: what it is, where it lives, and the licences of what it's built with (their
 // licences ask for this list to ship with the app).
-import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
@@ -31,7 +31,7 @@ export function About({ navigation }: NativeStackScreenProps<Screens, 'About'>) 
           <Text style={s.text}>
             An open-source breadboard and circuit simulator, on your phone and in your browser.
           </Text>
-          <Text style={s.version}>Version {expo.version}</Text>
+          {Platform.OS !== 'web' && <Text style={s.version}>Version {expo.version}</Text>}
         </View>
         <Group>
           <Row first label="Website" chevron onPress={() => void Linking.openURL(LINKS.website)} />

@@ -2,15 +2,13 @@
 // WebView with a steady top bar, bottom sheet switcher, and Save PDF using Android's folder picker.
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useAssets } from 'expo-asset';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import { DeskPage, type DeskPageHandle } from './DeskPage';
 import { note } from './dialog';
 import { savePdfToFile } from './files';
 import { Overlay } from './overlay';
 import { Press } from './Press';
 import { Icon } from './Px';
-import { TEST_BUILD } from './test-build';
 import { C, F, R } from './theme';
 import { EASE, IconButton } from './ui';
 
@@ -26,8 +24,7 @@ export function SchematicModal({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [assets] = useAssets([require('../assets/schematic.html')]);
-  const web = useRef<WebView<object>>(null);
+  const web = useRef<DeskPageHandle>(null);
   const tabsScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const tabX = useRef<number[]>([]);
   const [ready, setReady] = useState(false);
@@ -37,7 +34,7 @@ export function SchematicModal({
   const barOpacity = useRef(new Animated.Value(0)).current;
 
   const send = useCallback((message: object): void => {
-    web.current?.injectJavaScript(`window.bredbord&&window.bredbord.send(${JSON.stringify(message)});true;`);
+    web.current?.send(message);
   }, []);
 
   useEffect(() => {
@@ -66,7 +63,6 @@ export function SchematicModal({
   }, [sheet]);
 
   if (!open) return null;
-  const uri = assets?.[0]?.localUri;
 
   const pickSheet = (index: number): void => {
     if (index < 0 || index >= sheets || index === sheet) return;
@@ -74,10 +70,10 @@ export function SchematicModal({
     send({ type: 'sheet', index });
   };
 
-  const onMessage = (e: WebViewMessageEvent): void => {
+  const onMessage = (data: string): void => {
     let m: { type: string; [key: string]: unknown };
     try {
-      m = JSON.parse(e.nativeEvent.data);
+      m = JSON.parse(data);
     } catch {
       return;
     }
@@ -124,24 +120,7 @@ export function SchematicModal({
           </Press>
         </View>
         <View style={[s.body, sheets <= 1 && { paddingBottom: insets.bottom }]}>
-          {uri && (
-            <WebView<object>
-              ref={web}
-              source={{ uri }}
-              webviewDebuggingEnabled={TEST_BUILD}
-              originWhitelist={['*']}
-              allowFileAccess
-              allowFileAccessFromFileURLs
-              javaScriptEnabled
-              domStorageEnabled={false}
-              overScrollMode="never"
-              bounces={false}
-              setBuiltInZoomControls={false}
-              textZoom={100}
-              style={{ backgroundColor: C.desk }}
-              onMessage={onMessage}
-            />
-          )}
+          <DeskPage ref={web} page="schematic" style={{ backgroundColor: C.desk }} onMessage={onMessage} />
         </View>
         {sheets > 1 && (
           <Animated.View style={[s.bottomBar, { paddingBottom: insets.bottom + 10, opacity: barOpacity }]}>
