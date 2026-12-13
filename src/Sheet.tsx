@@ -1,7 +1,17 @@
 // A bottom sheet that behaves as Android's do: it follows the finger exactly, carries on with the
 // speed of a flick, and settles at one of its stops (shut, part open, fully open). It slides as one
 // piece on the phone's graphics side, so nothing is laid out again while it moves.
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
@@ -35,8 +45,10 @@ export const Sheet = forwardRef<
      */
     dragAll?: boolean;
     onHeight?: (height: number) => void;
+    /** Told when a drag starts moving it (true), and when it has come to rest after one (false). */
+    onMoving?: (moving: boolean) => void;
   }
->(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight }, ref) {
+>(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight, onMoving }, ref) {
   const { height: screen } = useWindowDimensions();
   const tallest = stops[stops.length - 1];
   /** How much shows now. */
@@ -78,6 +90,17 @@ export const Sheet = forwardRef<
     headTall.value = headerHeight;
   }, [dragAll, bodyHeight, room, at, stops.length, overflows, atTop, headTall, headerHeight]);
 
+  // The drag's handlers see these through steady functions, so the drag itself is set up once (and again
+  // only when the stops change): set up anew on every render, as what's in the sheet changes several times
+  // a second while a circuit runs, it stuttered under the finger.
+  const settleRef = useRef(settle);
+  settleRef.current = settle;
+  const settleNow = useCallback((index: number) => settleRef.current(index), []);
+  const movingRef = useRef(onMoving);
+  movingRef.current = onMoving;
+  const movingNow = useCallback((moving: boolean) => movingRef.current?.(moving), []);
+  const stopsKey = stops.join(',');
+
   useImperativeHandle(ref, () => ({
     go(index: number) {
       shown.value = withSpring(stops[index] ?? 0, SPRING);
@@ -85,48 +108,60 @@ export const Sheet = forwardRef<
     },
   }));
 
-  const pan = usePanGesture({
-    // Only an up or down drag: a sideways one is left to the row of choices it started on, and a tap to its button.
-    activeOffsetY: [-8, 8],
-    failOffsetX: [-16, 16],
-    onBegin: (e) => {
-      'worklet';
-      from.value = shown.value;
-      last.value = 0;
-      moved.value = false;
-      onHead.value = e.y <= headTall.value;
-    },
-    onUpdate: (e) => {
-      'worklet';
-      const dy = e.translationY - last.value;
-      last.value = e.translationY;
-      // Fully open with more below: the finger scrolls what's in it, until it's back at its start and pulled down.
-      if (
-        !onHead.value &&
-        overflows.value &&
-        atTop.value &&
-        (scrolled.value > 0 || (dy < 0 && shown.value >= tallest - 0.5))
-      )
-        return;
-      if (!moved.value && !dragAll) scheduleOnRN(setDragging, true);
-      moved.value = true;
-      // Past the top stop it gives a little, then holds.
-      const want = shown.value - dy * (shown.value > tallest ? 0.15 : 1);
-      shown.value = Math.max(0, want);
-    },
-    onDeactivate: (e) => {
-      'worklet';
-      if (!moved.value) return;
-      // Where a flick at this speed would carry it; the nearest stop to that is where it settles.
-      const landing = shown.value - e.velocityY * 0.18;
-      let best = 0;
-      for (let i = 1; i < stops.length; i++) {
-        if (Math.abs(stops[i] - landing) < Math.abs(stops[best] - landing)) best = i;
-      }
-      shown.value = withSpring(stops[best], { ...SPRING, velocity: -e.velocityY });
-      scheduleOnRN(settle, best);
-    },
-  });
+  const panConfig = useMemo(
+    () => ({
+      // Only an up or down drag: a sideways one is left to the row of choices it started on, and a tap to its button.
+      activeOffsetY: [-8, 8] as [number, number],
+      failOffsetX: [-16, 16] as [number, number],
+      onBegin: (e: { y: number }) => {
+        'worklet';
+        from.value = shown.value;
+        last.value = 0;
+        moved.value = false;
+        onHead.value = e.y <= headTall.value;
+      },
+      onUpdate: (e: { translationY: number }) => {
+        'worklet';
+        const dy = e.translationY - last.value;
+        last.value = e.translationY;
+        // Fully open with more below: the finger scrolls what's in it, until it's back at its start and pulled down.
+        if (
+          !onHead.value &&
+          overflows.value &&
+          atTop.value &&
+          (scrolled.value > 0 || (dy < 0 && shown.value >= tallest - 0.5))
+        )
+          return;
+        // Past the top stop it gives a little, then holds.
+        const want = shown.value - dy * (shown.value > tallest ? 0.15 : 1);
+        shown.value = Math.max(0, want);
+        // After the move: that stops a spring still running, which says it has ended (false) first.
+        if (!moved.value) {
+          if (!dragAll) scheduleOnRN(setDragging, true);
+          scheduleOnRN(movingNow, true);
+        }
+        moved.value = true;
+      },
+      onDeactivate: (e: { velocityY: number }) => {
+        'worklet';
+        if (!moved.value) return;
+        // Where a flick at this speed would carry it; the nearest stop to that is where it settles.
+        const landing = shown.value - e.velocityY * 0.18;
+        let best = 0;
+        for (let i = 1; i < stops.length; i++) {
+          if (Math.abs(stops[i] - landing) < Math.abs(stops[best] - landing)) best = i;
+        }
+        shown.value = withSpring(stops[best], { ...SPRING, velocity: -e.velocityY }, () => {
+          'worklet';
+          scheduleOnRN(movingNow, false);
+        });
+        scheduleOnRN(settleNow, best);
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [stopsKey, tallest, dragAll],
+  );
+  const pan = usePanGesture(panConfig);
 
   // The sheet is a screen tall whatever its stops, its top resting on the tool bar, and only slides:
   // sizing it from the stops let a new, taller card show fully open for a frame before the slide caught up.

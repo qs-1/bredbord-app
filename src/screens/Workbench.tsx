@@ -317,6 +317,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const web = useRef<DeskPageHandle>(null);
   const parts = useRef<SheetHandle>(null);
   const card = useRef<SheetHandle>(null);
+  const cardMoving = useRef(false);
+  const heldState = useRef<DeskState | null>(null);
+  const cardMoved = useCallback((moving: boolean) => {
+    cardMoving.current = moving;
+    if (!moving && heldState.current) {
+      setState(heldState.current);
+      heldState.current = null;
+    }
+  }, []);
   const [state, setState] = useState<DeskState>(IDLE);
   const [partsOpen, setPartsOpen] = useState(false);
   // The part picked from the parts sheet that's waiting to be put down, shown in the hint bar (a phone has no hover).
@@ -620,7 +629,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         clock.set(m.text as string);
         return;
       case 'state':
-        setState(m as unknown as DeskState);
+        // Held while the card is dragged or settling: drawing it all again under the finger, several
+        // times a second while a circuit runs, made the drag stutter.
+        if (cardMoving.current) heldState.current = m as unknown as DeskState;
+        else setState(m as unknown as DeskState);
         return;
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
@@ -1113,6 +1125,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         position={cardShown}
         stops={cardStops}
         dragAll
+        onMoving={cardMoved}
         onHeight={(h) => setCardHeight(Math.ceil(h) + 8)}
         bottom={TOOLS_HEIGHT + insets.bottom}
         onSettle={(i) => {

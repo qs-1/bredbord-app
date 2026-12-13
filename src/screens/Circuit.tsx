@@ -4,7 +4,8 @@
 // of the maker's line and a sideways swipe step through it (trail.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { CommonActions } from '@react-navigation/native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -193,30 +194,42 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   useEffect(() => navigation.addListener('focus', () => setStepsSeen((n) => n + 1)), [navigation]);
   const here: Stop = { id, example, remote: remoteId };
   const steps = stepsFrom(here);
-  // A step taken while this page is still sliding in waits for the slide to end: replaced before it
-  // had been drawn, the page slid out as a black square.
+  // A step puts the next page on top and takes this one away once that has slid in. Replaced at once
+  // instead, this page's insides went before its slide out ended, and it slid out as an empty square.
+  // (A browser has no slide: there it's replaced.) A step taken while this page is still sliding in
+  // waits for the slide to end.
   const settled = useRef(false);
   const waiting = useRef<-1 | 1 | null>(null);
   const step = (dir: -1 | 1): void =>
-    void stepTo(here, dir).then((to) => to && navigation.replace('Circuit', { ...to, dir }));
+    void stepTo(here, dir).then((to) => {
+      if (!to) return;
+      if (Platform.OS === 'web') navigation.replace('Circuit', { ...to, dir });
+      else navigation.push('Circuit', { ...to, dir, after: route.key });
+    });
   const stepRef = useRef(step);
   stepRef.current = step;
   useEffect(() => {
     const settle = (): void => {
       if (settled.current) return;
       settled.current = true;
+      const after = route.params.after;
+      if (after)
+        navigation.dispatch((state) => {
+          const routes = state.routes.filter((r) => r.key !== after);
+          return CommonActions.reset({ ...state, routes, index: routes.length - 1 });
+        });
       const dir = waiting.current;
       waiting.current = null;
       if (dir) stepRef.current(dir);
     };
     // Not every slide reports its end (none is run without one, nor in a browser).
-    const later = setTimeout(settle, route.params.dir === 0 ? 0 : 450);
+    const later = setTimeout(settle, route.params.dir === 0 ? 0 : 700);
     const off = navigation.addListener('transitionEnd', settle);
     return () => {
       clearTimeout(later);
       off();
     };
-  }, [navigation, route.params.dir]);
+  }, [navigation, route.params.dir, route.params.after]);
   const go = (dir: -1 | 1): void => {
     if (settled.current) step(dir);
     else waiting.current = dir;
@@ -416,7 +429,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   };
 
   const editDetails = (): void =>
-    void (own ? navigation.navigate('Edit', { id: own.id }) : keepThen((info) => navigation.navigate('Edit', { id: info.id })));
+    void (own
+      ? navigation.navigate('Edit', { id: own.id })
+      : keepThen((info) => navigation.navigate('Edit', { id: info.id })));
 
   const edit = (): void =>
     void (own
@@ -474,7 +489,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const openSchematic = async (): Promise<void> => {
     try {
       const loaded = await ensureDoc();
-      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
+      if (!loaded)
+        return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the schematic');
       setSchematicOpen(true);
     } catch {
       toast('Couldn’t get the schematic. Try again');
@@ -484,7 +500,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const downloadCsv = async (): Promise<void> => {
     try {
       const loaded = await ensureDoc();
-      if (!loaded) return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the parts list');
+      if (!loaded)
+        return toast(example !== undefined ? 'Open it on the desk once first' : 'Couldn’t get the parts list');
       const saved = await saveCsvToFile(c.name, partsCsv(loaded));
       if (saved) toast(`Saved ${saved}`);
     } catch (e) {
@@ -555,9 +572,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <GestureDetector gesture={pan}>
         <View style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-            <View style={s.pic}>
-              {c.picture && <FadeImage uri={c.picture} style={s.picImage} />}
-            </View>
+            <View style={s.pic}>{c.picture && <FadeImage uri={c.picture} style={s.picImage} />}</View>
             <Text style={s.h2}>{c.name}</Text>
 
             <View style={s.byline}>
@@ -594,7 +609,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
               {own || mine ? (
                 <>
                   <Button label="Edit" icon="edit" main onPress={edit} />
-                  {own && <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />}
+                  {own && (
+                    <Button label="Share" icon="share" style={{ minWidth: 96 }} onPress={() => setSharing(true)} />
+                  )}
                 </>
               ) : (
                 <Button label="Remix" icon="remix" main onPress={() => void remix()} />
@@ -633,15 +650,15 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                 </View>
                 <View style={s.parts}>
                   {allParts.map((item) => (
-                    <View
-                      key={item.key}
-                      style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}
-                    >
+                    <View key={item.key} style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}>
                       <PartPicture id={item.picture} width={44} />
                       <Text style={s.partName} numberOfLines={2}>
                         {item.name}
                       </Text>
-                      <Text style={s.partCount}>×{'\u00a0'}{item.count}</Text>
+                      <Text style={s.partCount}>
+                        ×{'\u00a0'}
+                        {item.count}
+                      </Text>
                     </View>
                   ))}
                 </View>
@@ -666,9 +683,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                   onPress={() => from.open?.()}
                   android_ripple={{ color: C.press }}
                 >
-                  <View style={s.miniPic}>
-                    {from.picture && <FadeImage uri={from.picture} style={s.picImage} />}
-                  </View>
+                  <View style={s.miniPic}>{from.picture && <FadeImage uri={from.picture} style={s.picImage} />}</View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.miniName} numberOfLines={1}>
                       {from.name}
@@ -751,7 +766,13 @@ const s = StyleSheet.create({
   about: { fontFamily: F.regular, fontSize: 15, lineHeight: 21, color: C.ink2, marginTop: 16 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
   sec: { fontFamily: F.medium, fontSize: 13, color: C.ink3, marginTop: 24, marginBottom: 8 },
-  secRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginBottom: 4 },
+  secRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 20,
+    marginBottom: 4,
+  },
   secTitle: { fontFamily: F.medium, fontSize: 13, color: C.ink3 },
   csvBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
