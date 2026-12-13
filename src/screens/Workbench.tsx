@@ -319,13 +319,26 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const card = useRef<SheetHandle>(null);
   const cardMoving = useRef(false);
   const heldState = useRef<DeskState | null>(null);
-  const cardMoved = useCallback((moving: boolean) => {
-    cardMoving.current = moving;
-    if (!moving && heldState.current) {
-      setState(heldState.current);
-      heldState.current = null;
-    }
+  // Either sheet moving keeps the desk from drawing (see the desk's hush), till both are at rest.
+  const movingSheets = useRef({ card: false, parts: false });
+  const hushFor = useCallback((sheet: 'card' | 'parts', moving: boolean) => {
+    const was = movingSheets.current.card || movingSheets.current.parts;
+    movingSheets.current[sheet] = moving;
+    const now = movingSheets.current.card || movingSheets.current.parts;
+    if (now !== was) web.current?.send({ type: 'hush', on: now });
   }, []);
+  const partsMoved = useCallback((moving: boolean) => hushFor('parts', moving), [hushFor]);
+  const cardMoved = useCallback(
+    (moving: boolean) => {
+      cardMoving.current = moving;
+      hushFor('card', moving);
+      if (!moving && heldState.current) {
+        setState(heldState.current);
+        heldState.current = null;
+      }
+    },
+    [hushFor],
+  );
   const [state, setState] = useState<DeskState>(IDLE);
   const [partsOpen, setPartsOpen] = useState(false);
   // The part picked from the parts sheet that's waiting to be put down, shown in the hint bar (a phone has no hover).
@@ -1279,6 +1292,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         ref={parts}
         stops={partStops}
         bottom={TOOLS_HEIGHT + insets.bottom}
+        onMoving={partsMoved}
         onSettle={(i) => setPartsOpen(i > 0)}
         header={<Text style={s.sheetTitle}>Parts</Text>}
       >

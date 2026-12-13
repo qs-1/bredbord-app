@@ -103,7 +103,14 @@ export const Sheet = forwardRef<
 
   useImperativeHandle(ref, () => ({
     go(index: number) {
-      shown.value = withSpring(stops[index] ?? 0, SPRING);
+      const to = stops[index] ?? 0;
+      if (Math.abs(shown.value - to) > 0.5) {
+        movingNow(true);
+        shown.value = withSpring(to, SPRING, () => {
+          'worklet';
+          scheduleOnRN(movingNow, false);
+        });
+      }
       settle(index);
     },
   }));
