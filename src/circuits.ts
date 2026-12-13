@@ -7,7 +7,7 @@
 // circuit's document and its picture are entries of their own, read only when wanted.
 import AsyncStorage from './storage';
 import { importSiteCircuits } from './siteImport';
-import { partsOf, type PartCounts } from './parts';
+import { boardsOf, partsOf, type BoardCount, type PartCounts } from './parts';
 
 /** Who can open a circuit: its owner only, anyone with its link, or everyone (in Community). */
 export type Visibility = 'me' | 'link' | 'public';
@@ -25,6 +25,8 @@ export interface CircuitInfo {
   remote: { id: string; code: string; owner: string } | null;
   /** The parts in it by kind, worked out each time it's saved. */
   parts: PartCounts;
+  /** Its boards as Parts lists them, kept with the parts so both show at once (missing on older records). */
+  boards?: BoardCount[];
   created: number;
   changed: number;
   /** Bumped whenever the picture is retaken, so the home screen knows to read it again. */
@@ -191,7 +193,7 @@ export async function createCircuit(
   extra: Partial<Pick<CircuitInfo, 'description' | 'tags' | 'remixOf'>> = {},
 ): Promise<CircuitInfo> {
   const now = Date.now();
-  const info = upgrade({ id: newId(), name, created: now, changed: now, owner, ...extra, parts: partsOf(doc) });
+  const info = upgrade({ id: newId(), name, created: now, changed: now, owner, ...extra, parts: partsOf(doc), boards: boardsOf(doc) });
   if (doc !== undefined) await AsyncStorage.setItem(docKey(info.id), JSON.stringify(doc));
   await writeList([...(await all()), info]);
   return info;
@@ -210,7 +212,7 @@ export async function readCircuit(id: string): Promise<unknown | null> {
 
 export async function saveCircuit(id: string, doc: unknown): Promise<void> {
   await AsyncStorage.setItem(docKey(id), JSON.stringify(doc));
-  await change(id, () => ({ changed: Date.now(), parts: partsOf(doc) }));
+  await change(id, () => ({ changed: Date.now(), parts: partsOf(doc), boards: boardsOf(doc) }));
 }
 
 /** Title, description, tags or who can open it. */
@@ -441,6 +443,7 @@ export async function fromAccount(
     ...(here ?? upgrade({ id: target, name: info.name })),
     ...info,
     parts: partsOf(doc),
+    boards: boardsOf(doc),
     picture: picture ? stamp : (here?.picture ?? 0),
     pictureUp: picture ? stamp : (here?.pictureUp ?? 0),
     dirty: false,

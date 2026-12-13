@@ -732,7 +732,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     screenHeight,
     stripOn,
     options.length,
-    pins,
+    !!pins,
     pinRows,
     sub,
     !!warning,
@@ -742,6 +742,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     code,
     !!about,
   ]);
+  // Kept as the same list while its heights are: a running circuit sends the selection again many times
+  // a second (a register's value), each a fresh copy, and a new list sent the card back to its stop each
+  // time, fighting a drag.
+  const stopsKey = cardStops.join(',');
   const cardTop = cardStops.length - 1;
   const [cardAt, setCardAt] = useState(0);
   // Fully open stays fully open as what's in it changes (About opened, a register's value); a new selection
@@ -780,7 +784,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       wantTop.current = false;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [showCard, hasCard, cardStops, selectionKey],
+    [showCard, hasCard, stopsKey, selectionKey],
   );
   useEffect(() => {
     if (partsOpen) shutPanels();

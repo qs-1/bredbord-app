@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { useSharedValue } from 'react-native-reanimated';
+import Reanimated, { useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Press } from '../Press';
 import { Overlay } from '../overlay';
@@ -36,6 +36,7 @@ import { askReport, confirmDelete, remixAndOpen } from '../menus';
 import {
   EXAMPLES,
   exampleParts,
+  exampleBoardsNow,
   examplePartsNow,
   examplePictureNow,
   readExampleDoc,
@@ -51,7 +52,7 @@ import { SchematicModal } from '../SchematicModal';
 import { SignInSheet } from '../SignIn';
 import { linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
-import { Button, Chip, IconButton, Person } from '../ui';
+import { ARRIVE, Button, Chip, FadeImage, IconButton, Person } from '../ui';
 import { ago } from './Home';
 
 interface Shown {
@@ -122,6 +123,14 @@ function shownNow(p: Screens['Circuit']): Shown | null {
   };
 }
 
+/** The boards, when they're known without reading the circuit (the parts are). */
+function boardsNow(p: Screens['Circuit']): BoardCount[] {
+  if (p.example !== undefined) return exampleBoardsNow(p.example) ?? [];
+  if (p.id) return circuitNow(p.id)?.boards ?? [];
+  const r = p.remote ? sharedNow(p.remote) : null;
+  return r?.boards ? boardsOf({ boards: r.boards }) : [];
+}
+
 /** A neighbour's picture (and an example's parts), read ahead so a step to it shows at once. */
 function warm(n: Stop): void {
   if (n.remote) {
@@ -166,7 +175,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   const account = useAccount();
   const [c, setC] = useState<Shown | null>(() => shownNow(route.params));
   /** Its boards, first in Parts, once its document is at hand (a shared one's is fetched when needed). */
-  const [boards, setBoards] = useState<BoardCount[]>([]);
+  const [boards, setBoards] = useState<BoardCount[]>(() => boardsNow(route.params));
   const [missing, setMissing] = useState(false);
   const [from, setFrom] = useState<From | null>(null);
   const [isLiked, setIsLiked] = useState(false);
@@ -184,8 +193,34 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   useEffect(() => navigation.addListener('focus', () => setStepsSeen((n) => n + 1)), [navigation]);
   const here: Stop = { id, example, remote: remoteId };
   const steps = stepsFrom(here);
-  const go = (dir: -1 | 1): void =>
+  // A step taken while this page is still sliding in waits for the slide to end: replaced before it
+  // had been drawn, the page slid out as a black square.
+  const settled = useRef(false);
+  const waiting = useRef<-1 | 1 | null>(null);
+  const step = (dir: -1 | 1): void =>
     void stepTo(here, dir).then((to) => to && navigation.replace('Circuit', { ...to, dir }));
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    const settle = (): void => {
+      if (settled.current) return;
+      settled.current = true;
+      const dir = waiting.current;
+      waiting.current = null;
+      if (dir) stepRef.current(dir);
+    };
+    // Not every slide reports its end (none is run without one, nor in a browser).
+    const later = setTimeout(settle, route.params.dir === 0 ? 0 : 450);
+    const off = navigation.addListener('transitionEnd', settle);
+    return () => {
+      clearTimeout(later);
+      off();
+    };
+  }, [navigation, route.params.dir]);
+  const go = (dir: -1 | 1): void => {
+    if (settled.current) step(dir);
+    else waiting.current = dir;
+  };
   useEffect(() => {
     const now: Stop = { id, example, remote: remoteId };
     const st = stepsFrom(now);
@@ -259,6 +294,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     if (example !== undefined) {
       const e = EXAMPLES[example];
       const parts = examplePartsNow(example) ?? (await exampleParts(example));
+      setBoards(exampleBoardsNow(example) ?? []);
       setC({
         name: e.name,
         description: '',
@@ -310,6 +346,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       info,
       remote: null,
     });
+    if (info.boards) setBoards(info.boards);
     const d = await readCircuit(info.id);
     setDoc(d);
     setBoards(boardsOf(d));
@@ -467,9 +504,12 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     ...boards.map((b) => ({ key: `board ${b.name}`, picture: b.picture, name: b.name, count: b.count })),
     ...parts.map(([part, count]) => ({ key: part, picture: part, name: partTitle(part), count })),
   ];
-  const partCols = Math.max(1, Math.floor((width - 32 + 8) / (172 + 8)));
+  // Two to a row even in a phone's browser, which is narrower than the app (360 against 411).
+  const partCols = Math.max(1, Math.floor((width - 32 + 8) / (150 + 8)));
   const colGap = 8;
-  const partWidth = partCols > 1 ? (width - 32 - colGap * (partCols - 1)) / partCols : undefined;
+  // A pixel spare: a phone's browser works in fractions of a pixel, and two that filled the row exactly
+  // came out a hair too wide, so the second wrapped.
+  const partWidth = partCols > 1 ? Math.floor((width - 33 - colGap * (partCols - 1)) / partCols) : undefined;
 
   const menu: { label: string; icon: IconName; bad?: boolean; run: () => void }[] = own
     ? [
@@ -516,7 +556,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         <View style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
             <View style={s.pic}>
-              {c.picture && <Image source={{ uri: c.picture }} style={s.picImage} fadeDuration={0} />}
+              {c.picture && <FadeImage uri={c.picture} style={s.picImage} />}
             </View>
             <Text style={s.h2}>{c.name}</Text>
 
@@ -598,7 +638,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                       style={[s.part, partWidth ? { width: partWidth } : { width: '100%' }]}
                     >
                       <PartPicture id={item.picture} width={44} />
-                      <Text style={s.partName} numberOfLines={1}>
+                      <Text style={s.partName} numberOfLines={2}>
                         {item.name}
                       </Text>
                       <Text style={s.partCount}>×{'\u00a0'}{item.count}</Text>
@@ -618,7 +658,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
             )}
 
             {from && (
-              <>
+              <Reanimated.View entering={ARRIVE}>
                 <Text style={s.sec}>Remixed from</Text>
                 <Press
                   style={s.mini}
@@ -627,7 +667,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                   android_ripple={{ color: C.press }}
                 >
                   <View style={s.miniPic}>
-                    {from.picture && <Image source={{ uri: from.picture }} style={s.picImage} />}
+                    {from.picture && <FadeImage uri={from.picture} style={s.picImage} />}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={s.miniName} numberOfLines={1}>
@@ -636,7 +676,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                     {!!from.by && <Text style={s.makerSub}>{from.by}</Text>}
                   </View>
                 </Press>
-              </>
+              </Reanimated.View>
             )}
           </ScrollView>
         </View>
@@ -728,7 +768,7 @@ const s = StyleSheet.create({
     paddingRight: 10,
     paddingVertical: 4,
   },
-  partName: { flex: 1, fontFamily: F.regular, fontSize: 13.5, color: C.ink },
+  partName: { flex: 1, fontFamily: F.regular, fontSize: 13.5, lineHeight: 17, color: C.ink },
   partCount: { fontFamily: F.regular, fontSize: 13.5, color: C.ink3 },
   mini: {
     flexDirection: 'row',

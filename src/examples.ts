@@ -2,7 +2,7 @@
 // Their documents and pictures are made by the desk itself the first time the app runs (ExampleMaker)
 // and kept here, so their cards have pictures and their pages list their parts.
 import AsyncStorage from './storage';
-import { partsOf, type PartCounts } from './parts';
+import { boardsOf, partsOf, type BoardCount, type PartCounts } from './parts';
 
 export const EXAMPLES: { name: string }[] = [
   { name: 'NAND gate' },
@@ -10,12 +10,11 @@ export const EXAMPLES: { name: string }[] = [
   { name: '4-bit counter' },
   { name: '4-bit register' },
   { name: '8-bit computer clock' },
-  { name: 'SR latch' },
   { name: '6502 Hello world' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
-const VERSION = 1;
+const VERSION = 2;
 const docKey = (i: number): string => `examples/${VERSION}/doc/${i}`;
 const pictureKey = (i: number): string => `examples/${VERSION}/picture/${i}`;
 
@@ -40,6 +39,7 @@ export async function saveExample(i: number, doc: unknown, jpeg: string): Promis
   ]);
   pictures.set(i, jpeg);
   partCounts.delete(i);
+  boardCounts.delete(i);
   listeners.forEach((fn) => fn());
 }
 
@@ -60,10 +60,16 @@ export async function readExamplePicture(i: number): Promise<string | null> {
 }
 
 const partCounts = new Map<number, PartCounts>();
+const boardCounts = new Map<number, BoardCount[]>();
 
 /** The example's parts if they've been counted already. */
 export function examplePartsNow(i: number): PartCounts | undefined {
   return partCounts.get(i);
+}
+
+/** Its boards, counted along with its parts. */
+export function exampleBoardsNow(i: number): BoardCount[] | undefined {
+  return boardCounts.get(i);
 }
 
 export async function exampleParts(i: number): Promise<PartCounts> {
@@ -71,7 +77,10 @@ export async function exampleParts(i: number): Promise<PartCounts> {
   if (known) return known;
   const doc = await readExampleDoc(i);
   const counted = partsOf(doc);
-  if (doc) partCounts.set(i, counted);
+  if (doc) {
+    partCounts.set(i, counted);
+    boardCounts.set(i, boardsOf(doc));
+  }
   return counted;
 }
 
