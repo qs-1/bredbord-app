@@ -2,6 +2,15 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.2.1
+
+- 6502 Hello world example
+- About and datasheet links in a part's card
+- The card drags from anywhere, and opens without a flash
+- Registers and readings change while the circuit runs
+- Wires no longer flicker while a screen changes
+- Breadboards counted from their pieces in Parts
+
 ## 0.2.0
 
 - Schematic viewer with Save PDF

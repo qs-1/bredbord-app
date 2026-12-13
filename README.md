@@ -6,6 +6,9 @@ A breadboard and circuit simulator for Android. The desk and the simulator are s
 
 <img src="docs/screenshots/simulator.jpg" width="240" alt="The simulator"> <img src="docs/screenshots/community.jpg" width="240" alt="Community"> <img src="docs/screenshots/profile.jpg" width="240" alt="A person's page">
 
+The same app, built for the browser, is the website's phone version (see
+[ARCHITECTURE.md](ARCHITECTURE.md)).
+
 Get the app from [Releases](https://github.com/qs-1/bredbord-app/releases/latest) (64-bit Android phones).
 
 ## Build

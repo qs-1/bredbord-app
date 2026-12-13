@@ -29,6 +29,25 @@ circuit, which show at the top of the desk.
 `ExampleMaker.tsx` opens a hidden desk once, on first run, to make the built-in examples' pictures
 and part lists (`examples.ts`).
 
+## In a browser
+
+The same app is the website's phone version: `npm run build:phone` in the website's repo exports it
+for the web (with `EXPO_PUBLIC_SITE_PAGES=1`, which sets its base address to `/m`) into the site's
+`public/m/`, and the site sends phones there. Metro picks a `.web.ts` or `.web.tsx` file over the
+plain one, and those stand in for what only Android has:
+
+```
+storage.web.ts       AsyncStorage on IndexedDB
+DeskPage.web.tsx     the desk as a frame of the site's /embed/ page
+files.web.ts         Save and Open as browser downloads and file pickers
+back.web.ts          the browser's Back closes what's open first, like Android's back
+siteImport.web.ts    circuits the site saved in this browser, brought into My circuits
+links.ts             an address for each screen (/community, /mine, /c/<code>, /u/<name>, /app)
+GoogleWebButton.tsx  Google's own sign-in button
+```
+
+`npx expo start --web` runs it on its own, with the desk pages packed into the app.
+
 ## Circuits on the phone
 
 `circuits.ts` keeps them in AsyncStorage: one small list (names, parts, times) read to draw the home
