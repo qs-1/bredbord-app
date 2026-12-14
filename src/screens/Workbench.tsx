@@ -39,6 +39,7 @@ import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
 import { ProblemsPanel, ProblemsPill, type Problem } from '../Problems';
 import { Stepper, type StepperSpec } from '../Stepper';
 import { Slider } from '../Slider';
+import { GameScreen } from '../GamePad';
 import * as Haptics from 'expo-haptics';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -104,6 +105,8 @@ interface DeskState {
   /** A live line about the one selected part, and a selected pot's knob (0–1000, else null). */
   reading?: string;
   knob?: number | null;
+  /** The one selected part is a running Pico, or a screen one drives: it takes keys (the desk's `key`). */
+  keys?: boolean;
   /** How many probes are on the desk. */
   probes?: number;
   /** How many notes are on the board, whether they're showing, and whether Note waits for a hole to be tapped. */
@@ -372,6 +375,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [framed, setFramed] = useState(false);
   const [schematicOpen, setSchematicOpen] = useState(false);
   const [deskSize, setDeskSize] = useState({ w: 0, h: 0 });
+  /** Playing what the selected Pico draws, full screen (GameScreen). */
+  const [playing, setPlaying] = useState(false);
   const [deskNote, setDeskNote] = useState('');
   const deskNoteA = useRef(new Animated.Value(0)).current;
   const deskNoteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -681,6 +686,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (framing) cancelFraming();
+      else if (playing) setPlaying(false);
       else if (speeds) setSpeeds(false);
       else if (probesOpen) setProbesOpen(false);
       else if (problemsOpen) setProblemsOpen(false);
@@ -695,7 +701,19 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       return true;
     });
     return () => sub.remove();
-  }, [framing, speeds, probesOpen, problemsOpen, colours, partsOpen, state.task, state.selection, send, leave]);
+  }, [
+    framing,
+    playing,
+    speeds,
+    probesOpen,
+    problemsOpen,
+    colours,
+    partsOpen,
+    state.task,
+    state.selection,
+    send,
+    leave,
+  ]);
 
   // The desk sends traces only while the panel is open.
   const hasProbes = (state.probes ?? 0) > 0;
@@ -721,6 +739,11 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const pins = one ? (cs.pins ?? null) : null;
   // The card holds only settings and pins: with neither, there's no card, just the buttons on the right.
   const knob = one ? (cs.knob ?? null) : null;
+  const keys = one && !!cs.keys;
+  // The game goes with the Pico: powered off or let go of, it's back to the desk.
+  useEffect(() => {
+    if (!keys) setPlaying(false);
+  }, [keys]);
   const memory = one ? (cs.memory ?? null) : null;
   const cpu = one ? (cs.cpu ?? null) : null;
   const code = one && !!cs.code;
@@ -729,7 +752,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [aboutOpen, setAboutOpen] = useState(false);
   // How tall the card is with everything in it, as drawn: its fully open stop.
   const [cardHeight, setCardHeight] = useState(0);
-  const hasCard = options.length > 0 || !!pins || knob !== null || !!memory || !!cpu || code || !!about;
+  const hasCard = options.length > 0 || !!pins || knob !== null || keys || !!memory || !!cpu || code || !!about;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = cs.selection?.sub;
   const warning = one ? (cs.warning ?? '') : '';
@@ -739,6 +762,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       (sub ? CARD_SUB : 0) +
       (warning ? WARN_ROW : 0) +
       (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
+      (keys ? OPTION_ROW : 0) +
       (pins ? PINS_ROW : 0) +
       (memory ? memoryHeight(memory) : 0) +
       (cpu ? CPU_HEIGHT : 0) +
@@ -762,6 +786,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     sub,
     !!warning,
     knob !== null,
+    keys,
     memory && memoryHeight(memory),
     !!cpu,
     code,
@@ -905,7 +930,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             <Text style={s.deskNoteText}>{deskNote}</Text>
           </Animated.View>
         )}
-        <View style={s.view}>
+        <View style={[s.view, playing && { display: 'none' }]}>
           <Pressable
             style={s.viewBtn}
             onPress={() => send({ type: 'top', on: !state.top })}
@@ -1012,6 +1037,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           </Reanimated.View>
         )}
         {showCard &&
+          !playing &&
           !probesOpen &&
           !problemsOpen &&
           !colours &&
@@ -1079,7 +1105,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Reanimated.View>
           </Reanimated.View>
         )}
-        {stripOn && (
+        {stripOn && !playing && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onCard]}>
             {speeds && (
               <Reanimated.View entering={RISE} exiting={SINK} style={s.speeds}>
@@ -1171,6 +1197,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         }
       >
         <View>
+          {keys && (
+            <View style={s.option}>
+              <Text style={s.optionLabel}>Game</Text>
+              <Chip label="Play" onPress={() => setPlaying(true)} />
+            </View>
+          )}
           {knob !== null && (
             <View style={s.option}>
               <Text style={s.optionLabel}>Knob</Text>
@@ -1342,6 +1374,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           result={codeResult}
           onWrite={(source) => send({ type: 'write', source })}
           onClose={() => setCodeOpen(false)}
+        />
+      )}
+      {playing && keys && (
+        <GameScreen
+          title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
+          deskBottom={insets.top + 52 + deskSize.h}
+          send={send}
+          onClose={() => setPlaying(false)}
         />
       )}
       <ShareSheet id={shareId} open={!!shareId} onClose={() => setShareId(null)} />
