@@ -26,8 +26,8 @@ import { TILE_IMAGES } from '../generated/images';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DeskPage, type DeskPageHandle } from '../DeskPage';
 import {
-  CodeEditor,
-  CodeRow,
+  CODE_HEIGHT,
+  CodeButton,
   CPU_HEIGHT,
   CpuSection,
   MemorySection,
@@ -35,6 +35,7 @@ import {
   type DeskCpu,
   type DeskMemory,
 } from '../ChipCard';
+import { CodeScreen, type CodeScreenHandle } from '../CodeScreen';
 import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
 import { ProblemsPanel, ProblemsPill, type Problem } from '../Problems';
 import { Stepper, type StepperSpec } from '../Stepper';
@@ -113,10 +114,10 @@ interface DeskState {
   notes?: number;
   notesShown?: boolean;
   note?: boolean;
-  /** The one selected memory chip's bytes, a 6502's registers, and whether Code writes into it. */
+  /** The one selected memory chip's bytes, a 6502's registers, and what a part that can be programmed runs. */
   memory?: DeskMemory | null;
   cpu?: DeskCpu | null;
-  code?: boolean;
+  code?: string | null;
   /** Settings of the one selected part; absent from desks built before they were sent. */
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
@@ -366,10 +367,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   };
   const [lanes, setLanes] = useState<Lane[]>([]);
   const [span, setSpan] = useState(1);
-  // The Code editor: open or not, the chip's assembly once the desk sends it, and how the last Write went.
   const [codeOpen, setCodeOpen] = useState(false);
-  const [codeSource, setCodeSource] = useState<string | null>(null);
-  const [codeResult, setCodeResult] = useState<{ ok: boolean; text: string; line?: number } | null>(null);
+  const codeScreen = useRef<CodeScreenHandle>(null);
   // Framing the circuit's picture: the person moves the desk's view, and the picture keeps the 4:3 frame drawn over it.
   const [framing, setFraming] = useState(false);
   const [framed, setFramed] = useState(false);
@@ -635,10 +634,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         return;
       }
       case 'code':
-        setCodeSource(m.source as string);
-        return;
-      case 'written':
-        setCodeResult(m as unknown as { ok: boolean; text: string; line?: number });
+        codeScreen.current?.show(m.state);
         return;
       case 'traces':
         setLanes(m.lanes as Lane[]);
@@ -746,13 +742,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   }, [!play]);
   const memory = one ? (cs.memory ?? null) : null;
   const cpu = one ? (cs.cpu ?? null) : null;
-  const code = one && !!cs.code;
+  const code = one ? (cs.code ?? null) : null;
   const about = one ? (cs.about ?? null) : null;
   // About opens under its row; its height, once drawn, joins the card's.
   const [aboutOpen, setAboutOpen] = useState(false);
   // How tall the card is with everything in it, as drawn: its fully open stop.
   const [cardHeight, setCardHeight] = useState(0);
-  const hasCard = options.length > 0 || !!pins || knob !== null || !!play || !!memory || !!cpu || code || !!about;
+  const hasCard = options.length > 0 || !!pins || knob !== null || !!play || !!memory || !!cpu || code !== null || !!about;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = cs.selection?.sub;
   const warning = one ? (cs.warning ?? '') : '';
@@ -766,7 +762,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       (pins ? PINS_ROW : 0) +
       (memory ? memoryHeight(memory) : 0) +
       (cpu ? CPU_HEIGHT : 0) +
-      (code ? OPTION_ROW : 0) +
+      (code !== null ? CODE_HEIGHT : 0) +
       // Without pins, About's row shows at the first stop too; with them, it's under the pins, further up.
       (about && !pins ? PINS_ROW : 0) +
       8;
@@ -789,7 +785,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     !!play,
     memory && memoryHeight(memory),
     !!cpu,
-    code,
+    code !== null,
     !!about,
   ]);
   // Kept as the same list while its heights are: a running circuit sends the selection again many times
@@ -1197,6 +1193,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         }
       >
         <View>
+          {code !== null && <CodeButton runs={code} onOpen={() => setCodeOpen(true)} />}
           {play && (
             <View style={s.option}>
               <Text style={s.optionLabel}>Screen</Text>
@@ -1262,16 +1259,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               memory={memory}
               onFrom={(from) => send({ type: 'memoryFrom', from })}
               onFill={(preset) => send({ type: 'fill', preset })}
-            />
-          )}
-          {code && (
-            <CodeRow
-              onOpen={() => {
-                setCodeSource(null);
-                setCodeResult(null);
-                setCodeOpen(true);
-                send({ type: 'code' });
-              }}
             />
           )}
           {pins && (
@@ -1368,12 +1355,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       </Sheet>
 
       {codeOpen && (
-        <CodeEditor
+        <CodeScreen
+          ref={codeScreen}
           title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
-          source={codeSource}
-          result={codeResult}
-          onWrite={(source) => send({ type: 'write', source })}
-          onClose={() => setCodeOpen(false)}
+          send={send}
+          onClose={() => {
+            send({ type: 'codeOpen', on: false });
+            setCodeOpen(false);
+          }}
         />
       )}
       {playing && play && (

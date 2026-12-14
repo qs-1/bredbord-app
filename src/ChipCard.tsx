@@ -1,16 +1,12 @@
 // The parts of the card for chips that hold or run something: a memory chip's bytes (a page at a time,
-// with Erase and ready-made contents for an EEPROM), a 6502's registers and flags, and the Code editor
-// that assembles 6502 code into an AT28C256. What they show comes from the desk (src/embed-chips.ts in
-// the main project).
-import { useEffect, useState } from 'react';
+// with Erase and ready-made contents for an EEPROM), a 6502's registers and flags, and the way into Code.
+// What they show comes from the desk (src/embed-chips.ts in the main project).
 import { LegacyScrollView } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Press } from './Press';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
 import { Chip } from './ui';
-import { Overlay } from './overlay';
 
 export interface DeskMemory {
   size: number;
@@ -120,79 +116,20 @@ export function CpuSection({ cpu }: { cpu: DeskCpu }) {
   );
 }
 
-/** The row that opens the Code editor. */
-export function CodeRow({ onOpen }: { onOpen: () => void }) {
-  return (
-    <Press style={s.codeRow} onPress={onOpen} android_ripple={{ color: C.press }}>
-      <Icon name="code" color={C.ink} />
-      <Text style={s.codeText}>Code</Text>
-      <Text style={s.codeLang}>6502 assembly</Text>
-      <Icon name="chevr" color={C.ink3} />
-    </Press>
-  );
-}
+export const CODE_HEIGHT = 56;
 
-/**
- * The Code editor over the whole app: the chip's assembly to change, and Write to chip, which
- * assembles it into the EEPROM. What happened shows under the bar.
- */
-export function CodeEditor({
-  title,
-  source,
-  result,
-  onWrite,
-  onClose,
-}: {
-  title: string;
-  source: string | null;
-  result: { ok: boolean; text: string; line?: number } | null;
-  onWrite: (source: string) => void;
-  onClose: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [text, setText] = useState(source ?? '');
-  useEffect(() => {
-    if (source !== null) setText(source);
-  }, [source]);
+/** The way into the Code editor, first on the card of everything that runs a program, with what it runs now. */
+export function CodeButton({ runs, onOpen }: { runs: string; onOpen: () => void }) {
   return (
-    <Overlay onBack={onClose}>
-      <View style={[s.editor, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-        <View style={s.bar}>
-          <Pressable style={s.barBtn} onPress={onClose} accessibilityLabel="Close the code">
-            <Icon name="close" color={C.ink} />
-          </Pressable>
-          <View style={{ flex: 1 }}>
-            <Text style={s.barTitle}>Code</Text>
-            <Text style={s.barSub} numberOfLines={1}>
-              {title}, 6502 assembly
-            </Text>
-          </View>
-          <Press style={s.write} onPress={() => onWrite(text)} android_ripple={{ color: '#3a3733' }}>
-            <Text style={s.writeText}>Write to chip</Text>
-          </Press>
-        </View>
-        {result && (
-          <View style={[s.result, !result.ok && s.resultBad]}>
-            <Icon name={result.ok ? 'check' : 'warn'} color={result.ok ? C.ink2 : C.bad} />
-            <Text style={[s.resultText, !result.ok && { color: C.bad }]}>
-              {result.line ? `Line ${result.line}: ` : ''}
-              {result.text}
-            </Text>
-          </View>
-        )}
-        <TextInput
-          style={s.source}
-          value={text}
-          onChangeText={setText}
-          multiline
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          textAlignVertical="top"
-          editable={source !== null}
-        />
-      </View>
-    </Overlay>
+    <View style={s.codeRow}>
+      <Press style={s.codeBtn} onPress={onOpen} android_ripple={{ color: '#3a3733' }}>
+        <Icon name="code" color="#fff" />
+        <Text style={s.codeText}>Code</Text>
+        <Text style={s.codeRuns} numberOfLines={1}>
+          {runs}
+        </Text>
+      </Press>
+    </View>
   );
 }
 
@@ -222,49 +159,17 @@ const s = StyleSheet.create({
   flags: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, height: 34, alignItems: 'center' },
   flag: { fontFamily: F.mono, fontSize: 13, color: C.ink3 },
   flagOn: { color: C.ink },
-  codeRow: {
-    height: 48,
+  codeRow: { height: CODE_HEIGHT, paddingHorizontal: 16, paddingTop: 4 },
+  codeBtn: {
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 16,
-    borderTopWidth: 1,
-    borderTopColor: C.line,
-  },
-  codeText: { fontFamily: F.regular, fontSize: 15, color: C.ink },
-  codeLang: { flex: 1, textAlign: 'right', fontFamily: F.regular, fontSize: 13, color: C.ink3 },
-  editor: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bar },
-  bar: {
-    height: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingRight: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: C.line,
-  },
-  barBtn: { width: 52, height: 56, alignItems: 'center', justifyContent: 'center' },
-  barTitle: { fontFamily: F.medium, fontSize: 16, color: C.ink },
-  barSub: { fontFamily: F.regular, fontSize: 12, color: C.ink3 },
-  write: {
-    height: 38,
     paddingHorizontal: 14,
     borderRadius: R.control,
     backgroundColor: C.ink,
-    justifyContent: 'center',
     overflow: 'hidden',
   },
-  writeText: { fontFamily: F.medium, fontSize: 14, color: '#fff' },
-  result: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: C.line,
-  },
-  resultBad: { backgroundColor: 'rgba(200,53,43,0.06)' },
-  resultText: { flex: 1, fontFamily: F.regular, fontSize: 13, color: C.ink2 },
-  source: { flex: 1, padding: 16, fontFamily: F.mono, fontSize: 14, lineHeight: 21, color: C.ink },
+  codeText: { fontFamily: F.medium, fontSize: 15, color: '#fff' },
+  codeRuns: { flex: 1, textAlign: 'right', fontFamily: F.regular, fontSize: 13, color: 'rgba(255,255,255,0.7)' },
 });

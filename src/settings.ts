@@ -13,6 +13,8 @@ export interface Settings {
   hideWires: boolean;
   /** Boards and instruments line up with each other when put down, as Snap on the website. */
   snapping: boolean;
+  /** The Code editor's colour theme, by its id; null for the editor's own default. */
+  codeTheme: string | null;
 }
 
 const DEFAULTS: Settings = {
@@ -23,6 +25,7 @@ const DEFAULTS: Settings = {
   hidePinNames: false,
   hideWires: false,
   snapping: true,
+  codeTheme: null,
 };
 const KEY = 'settings';
 
