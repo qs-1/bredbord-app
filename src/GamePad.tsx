@@ -1,15 +1,29 @@
 // Playing what a Pico draws: the desk shows the picture as big as it fits (its `game` screen), between
-// a bar to close it with and a pad of buttons, arrows on the left and the game's own keys on the right.
+// a bar to close it with and a pad of buttons for the keys the Pico's program says it takes: its arrows
+// on the left, the first of the rest big on the right, and any more in a strip above. A program that
+// takes none gets no pad.
 // Each button holds its key down on the desk for as long as it's held, as a keyboard would (the desk's
 // `key` message, with the key's KeyboardEvent.code).
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from './Px';
 import { C, F, R } from './theme';
 
 const PAD_HEIGHT = 176;
+const STRIP = 52;
 const BAR = 52;
+/** How many of the keys get a big button. */
+const BIG = 4;
+
+/** A key the program takes: its KeyboardEvent.code, and what it does. */
+export type PadKey = { code: string; does: string };
+
+const ARROWS = ['ArrowUp', 'ArrowLeft', 'ArrowRight', 'ArrowDown'];
+const split = (keys: PadKey[]) => {
+  const rest = keys.filter((k) => !ARROWS.includes(k.code));
+  return { arrows: keys.filter((k) => ARROWS.includes(k.code)), big: rest.slice(0, BIG), more: rest.slice(BIG) };
+};
 
 type Send = (message: object) => void;
 
@@ -19,18 +33,20 @@ type Send = (message: object) => void;
  */
 export function GameScreen({
   title,
+  keys,
   deskBottom,
   send,
   onClose,
 }: {
   title: string;
+  keys: PadKey[];
   deskBottom: number;
   send: Send;
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
-  const panel = PAD_HEIGHT + insets.bottom;
+  const panel = keys.length ? PAD_HEIGHT + (split(keys).more.length ? STRIP : 0) + insets.bottom : 0;
   // How much of the desk the pad covers: the picture fits in what's left.
   const covered = Math.max(0, panel - (height - deskBottom));
   useEffect(() => {
@@ -53,14 +69,16 @@ export function GameScreen({
           {title}
         </Text>
       </View>
-      <View style={[s.panel, { height: panel, paddingBottom: insets.bottom }]}>
-        <GamePad send={send} />
-      </View>
+      {keys.length > 0 && (
+        <View style={[s.panel, { height: panel, paddingBottom: insets.bottom }]}>
+          <GamePad keys={keys} send={send} />
+        </View>
+      )}
     </View>
   );
 }
 
-function GamePad({ send }: { send: Send }) {
+function GamePad({ keys, send }: { keys: PadKey[]; send: Send }) {
   // Anything still held when the pad goes (closed under a finger) is let go.
   const held = useRef(new Set<string>());
   const sendRef = useRef(send);
@@ -72,7 +90,7 @@ function GamePad({ send }: { send: Send }) {
     },
     [],
   );
-  const key = (code: string, body: ReactNode, style: object) => (
+  const key = ({ code, does }: PadKey, body: ReactNode, style: object) => (
     <Pressable
       key={code}
       style={({ pressed }) => [s.key, style, pressed && s.pressed]}
@@ -85,6 +103,8 @@ function GamePad({ send }: { send: Send }) {
         send({ type: 'key', key: code, down: false });
       }}
       hitSlop={4}
+      accessibilityRole="button"
+      accessibilityLabel={does}
     >
       {body}
     </Pressable>
@@ -94,22 +114,36 @@ function GamePad({ send }: { send: Send }) {
       <Icon name={name} color={C.ink} />
     </View>
   );
-  const word = (text: string) => <Text style={s.word}>{text}</Text>;
+  const word = (text: string) => (
+    <Text style={s.word} numberOfLines={2}>
+      {text}
+    </Text>
+  );
+  const { arrows, big, more } = split(keys);
+  const look: Record<string, [ReactNode, object]> = {
+    ArrowUp: [arrow('chev', 180), s.up],
+    ArrowLeft: [arrow('chevl'), s.left],
+    ArrowRight: [arrow('chevr'), s.right],
+    ArrowDown: [arrow('chev'), s.down],
+  };
   return (
-    <View style={s.pad}>
-      <View style={s.cross}>
-        {key('ArrowUp', arrow('chev', 180), s.up)}
-        {key('ArrowLeft', arrow('chevl'), s.left)}
-        {key('ArrowRight', arrow('chevr'), s.right)}
-        {key('ArrowDown', arrow('chev'), s.down)}
+    <>
+      {more.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={s.strip}
+          contentContainerStyle={s.stripBody}
+          keyboardShouldPersistTaps="always"
+        >
+          {more.map((k) => key(k, word(k.does), s.small))}
+        </ScrollView>
+      )}
+      <View style={s.pad}>
+        {arrows.length > 0 && <View style={s.cross}>{arrows.map((k) => key(k, ...look[k.code]))}</View>}
+        <View style={s.grid}>{big.map((k) => key(k, word(k.does), s.big))}</View>
       </View>
-      <View style={s.grid}>
-        {key('ControlLeft', word('Fire'), s.big)}
-        {key('Space', word('Use'), s.big)}
-        {key('Escape', word('Menu'), s.small)}
-        {key('Enter', word('OK'), s.small)}
-      </View>
-    </View>
+    </>
   );
 }
 
@@ -166,8 +200,10 @@ const s = StyleSheet.create({
   left: { left: 0, top: CELL + GAP },
   right: { left: (CELL + GAP) * 2, top: CELL + GAP },
   down: { left: CELL + GAP, top: (CELL + GAP) * 2 },
-  grid: { width: 152, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  big: { position: 'relative', width: 72, height: 64 },
-  small: { position: 'relative', width: 72, height: 40 },
-  word: { fontFamily: F.medium, fontSize: 14, color: C.ink },
+  strip: { flexGrow: 0, height: STRIP },
+  stripBody: { alignItems: 'flex-end', paddingHorizontal: 16, gap: 8 },
+  grid: { width: 168, flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  big: { position: 'relative', width: 80, height: 64 },
+  small: { position: 'relative', width: 'auto', minWidth: 56, height: 40, paddingHorizontal: 12 },
+  word: { fontFamily: F.medium, fontSize: 14, color: C.ink, textAlign: 'center' },
 });

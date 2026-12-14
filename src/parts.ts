@@ -32,7 +32,7 @@ const RULES: [RegExp, string][] = [
   [/^nano$/, 'Arduino'],
   [/^pico$/, 'Raspberry Pi'],
   [/^(lcd|7seg|tft)/, 'Displays'],
-  [/^(buzzer|speaker)/, 'Sound'],
+  [/^(buzzer|speaker|i2s-amp)/, 'Sound'],
 ];
 
 /** Tags worked out from the parts, used until the user sets their own. */
@@ -52,6 +52,7 @@ const TITLES: Record<string, string> = {
   pico: 'Pico',
   'lcd-1602': 'LCD',
   'tft-st7735': 'TFT',
+  'i2s-amp': 'Speaker',
 };
 
 /** A short name for the parts list: chips by number, the rest in words, as the desk names them. */

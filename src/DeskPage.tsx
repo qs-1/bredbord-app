@@ -39,6 +39,7 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       allowFileAccessFromFileURLs
       javaScriptEnabled
       domStorageEnabled={false}
+      mediaPlaybackRequiresUserAction={false}
       overScrollMode="never"
       bounces={false}
       setBuiltInZoomControls={false}
