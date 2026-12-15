@@ -1411,9 +1411,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             },
           ],
           [
-            { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
             { label: 'Open file', icon: 'open', onPress: () => void fileOpen() },
             { label: 'Add from file', icon: 'plus', onPress: () => void fileAdd() },
+            { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
           ],
         ]}
       />
