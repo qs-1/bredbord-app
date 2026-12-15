@@ -2,6 +2,15 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.0
+
+- Code screen: a real editor with suggestions, errors on their lines, find, themes and a symbols bar over the keyboard
+- A Code button first on every programmable part's card
+- Arduino C++ on the Nano, compiled on the phone
+- Raspberry Pi Pico running MicroPython, Doom or a .uf2 of your own
+- 1.8" TFT screen and I2S amplifier parts
+- A Pico's game full screen, with buttons made from the keys its program declares
+
 ## 0.2.2
 
 - Cards and the parts sheet slide smoothly while a circuit runs

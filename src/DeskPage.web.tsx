@@ -1,4 +1,4 @@
-// The desk's page or the schematic's on the website: the site's own /embed/ pages, in a frame on the
+// The desk's page, the schematic's or the Code editor's on the website: the site's own /embed/ pages, in a frame on the
 // same site, so the app talks to it directly and it answers with postMessage. In development (the app
 // served on its own, without the site) the pages packed into the app are used instead.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
@@ -10,7 +10,8 @@ export type { DeskPageHandle, DeskPageProps } from './DeskPage';
 
 /** Set when the app is built into the website: where its desk pages are. */
 const SITE = process.env.EXPO_PUBLIC_SITE_PAGES === '1';
-const SITE_PAGES = { desk: '/embed/', schematic: '/embed/schematic.html' };
+const SITE_PAGES = { desk: '/embed/', schematic: '/embed/schematic.html', code: '/embed/code.html' };
+const TITLES = { desk: 'Desk', schematic: 'Schematic', code: 'Code' };
 
 type Framed = Window & { bredbord?: { send(message: object): void } };
 
@@ -35,14 +36,19 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
   if (!src) return null;
   return (
     <View style={[s.fill, style]}>
-      <iframe ref={frame} src={src} title={page === 'desk' ? 'Desk' : 'Schematic'} style={frameStyle} />
+      <iframe ref={frame} src={src} title={TITLES[page]} style={frameStyle} />
     </View>
   );
 });
 
+function packed(page: DeskPageProps['page']): number {
+  if (page === 'desk') return require('../assets/desk.html');
+  return page === 'code' ? require('../assets/code.html') : require('../assets/schematic.html');
+}
+
 function useSource(page: DeskPageProps['page']): string | null {
   // Only in development: the build for the site never loads the packed pages.
-  const [assets] = useAssets(SITE ? [] : [page === 'desk' ? require('../assets/desk.html') : require('../assets/schematic.html')]);
+  const [assets] = useAssets(SITE ? [] : [packed(page)]);
   if (SITE) return SITE_PAGES[page];
   return assets?.[0]?.uri ?? null;
 }

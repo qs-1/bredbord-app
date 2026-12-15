@@ -18,8 +18,9 @@ export const isChip = (id: string): boolean => PARTS[id]?.kind === 'dip';
 
 /** The chips in it, most used first, for the small line on a card. */
 export function chipsOf(parts: PartCounts): string[] {
-  const chips = Object.keys(parts).filter((id) => isChip(id) || id === 'nano');
-  return chips.sort((a, b) => parts[b] - parts[a]).map((id) => (id === 'nano' ? 'Nano' : id));
+  const boards: Record<string, string> = { nano: 'Nano', pico: 'Pico' };
+  const chips = Object.keys(parts).filter((id) => isChip(id) || id in boards);
+  return chips.sort((a, b) => parts[b] - parts[a]).map((id) => boards[id] ?? id);
 }
 
 const RULES: [RegExp, string][] = [
@@ -29,8 +30,9 @@ const RULES: [RegExp, string][] = [
   [/^(W65C|65C|6502|6522)/, 'CPU'],
   [/^(AT28|28C|62256)/, 'Memory'],
   [/^nano$/, 'Arduino'],
-  [/^(lcd|7seg)/, 'Displays'],
-  [/^(buzzer|speaker)/, 'Sound'],
+  [/^pico$/, 'Raspberry Pi'],
+  [/^(lcd|7seg|tft)/, 'Displays'],
+  [/^(buzzer|speaker|i2s-amp)/, 'Sound'],
 ];
 
 /** Tags worked out from the parts, used until the user sets their own. */
@@ -47,7 +49,10 @@ const TITLES: Record<string, string> = {
   'dip-switch-4': 'DIP switch',
   'dip-switch-8': 'DIP switch',
   nano: 'Nano',
+  pico: 'Pico',
   'lcd-1602': 'LCD',
+  'tft-st7735': 'TFT',
+  'i2s-amp': 'Speaker',
 };
 
 /** A short name for the parts list: chips by number, the rest in words, as the desk names them. */

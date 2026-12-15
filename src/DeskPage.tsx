@@ -1,4 +1,4 @@
-// The desk's page (the 3D view and simulator) or the schematic's, shown in a web view. They talk in
+// The desk's page (the 3D view and simulator), the schematic's or the Code editor's, shown in a web view. They talk in
 // JSON: `send` hands it a message, `onMessage` gets its own. On the website (DeskPage.web.tsx) the
 // same page sits in a frame instead.
 import { forwardRef, useImperativeHandle, useRef } from 'react';
@@ -12,12 +12,16 @@ export interface DeskPageHandle {
 }
 
 export interface DeskPageProps {
-  page: 'desk' | 'schematic';
+  page: 'desk' | 'schematic' | 'code';
   onMessage: (data: string) => void;
   style?: StyleProp<ViewStyle>;
 }
 
-const PAGES = { desk: require('../assets/desk.html'), schematic: require('../assets/schematic.html') };
+const PAGES = {
+  desk: require('../assets/desk.html'),
+  schematic: require('../assets/schematic.html'),
+  code: require('../assets/code.html'),
+};
 
 export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskPage({ page, onMessage, style }, ref) {
   const [assets] = useAssets([PAGES[page]]);
@@ -39,6 +43,7 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       allowFileAccessFromFileURLs
       javaScriptEnabled
       domStorageEnabled={false}
+      mediaPlaybackRequiresUserAction={false}
       overScrollMode="never"
       bounces={false}
       setBuiltInZoomControls={false}
