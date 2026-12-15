@@ -2,6 +2,13 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.1
+
+- Doom on the Pico runs faster, with its sound kept in time
+- Doom's colours are right, no longer inverted
+- The Pico's screen no longer shows half-drawn or shifted pictures
+- The Pico's chip matches the real one more closely
+
 ## 0.3.0
 
 - Code screen: a real editor with suggestions, errors on their lines, find, themes and a symbols bar over the keyboard
