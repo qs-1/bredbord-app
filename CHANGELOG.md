@@ -2,6 +2,14 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.2
+
+- A dot on your picture when a newer version is out, and the update first in Settings
+- Rotate turns a breadboard half way round, with everything on it
+- A Pico says so when a pin gets more than 3.3 V
+- Liked in My circuits: the public circuits you've liked
+- Your picture opens Settings, with View public profile in it
+
 ## 0.3.1
 
 - Doom on the Pico runs faster, with its sound kept in time

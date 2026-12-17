@@ -34,6 +34,7 @@ import {
 } from '../circuits';
 import { feed, likedCircuits, onLeftCommunity, type FeedSort } from '../community';
 import { syncNow } from '../sync';
+import { useUpdate } from '../update';
 import {
   EXAMPLES,
   exampleParts,
@@ -500,6 +501,7 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
   const askSignIn = useCallback((title: string, then: () => void) => setSignIn({ title, then }), []);
   const account = useAccount();
+  const update = useUpdate();
   // Signed in (or with something online), circuits can be filtered by who can open them.
   const online = !!account.profile || circuits.some((c) => c.visibility !== 'me');
   const QUICK = [
@@ -621,7 +623,7 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
         <Pressable
           style={s.you}
           onPress={() => navigation.navigate('You')}
-          accessibilityLabel="Settings"
+          accessibilityLabel={update ? 'Settings, update available' : 'Settings'}
           android_ripple={{ color: C.press, borderless: true, radius: 22 }}
         >
           {account.profile ? (
@@ -631,6 +633,7 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
               <Icon name="person" color={C.ink2} size={1.8} />
             </View>
           )}
+          {update && <View style={s.updateDot} />}
         </Pressable>
       </View>
       <View style={s.tabs}>
@@ -835,6 +838,18 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
   },
   you: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  /** A newer version is out (Settings has it first). Ringed in the bar's colour to stand off the picture. */
+  updateDot: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
+    borderColor: C.bar,
+    backgroundColor: C.railBlue,
+  },
   youCircle: {
     width: 32,
     height: 32,

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bredbord",
     "slug": "bredbord",
-    "version": "0.3.1",
+    "version": "0.3.2",
     "scheme": "bredbord",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "app.bredbord.proto",
-      "versionCode": 15,
+      "versionCode": 16,
       "adaptiveIcon": {
         "backgroundColor": "#fbfaf7",
         "foregroundImage": "./assets/android-icon-foreground.png",

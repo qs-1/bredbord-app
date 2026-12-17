@@ -3,7 +3,17 @@
 // own page, as others see it, opens from here.
 import { useState } from 'react';
 import { alert, note } from '../dialog';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../Px';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -88,6 +98,20 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
         <Text style={s.big}>Settings</Text>
 
+        {update && (
+          <Group>
+            <Row
+              first
+              label={`Update to ${update.version}`}
+              sub="Downloads the new version. Open it to install"
+              left={<View style={s.updateDot} />}
+              chevron
+              onPress={() => void Linking.openURL(update.apk)}
+            />
+            <Row label="What’s new" chevron onPress={() => void Linking.openURL(update.url)} />
+          </Group>
+        )}
+
         {me ? (
           <Group>
             <View style={s.me}>
@@ -156,13 +180,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
           <Row label="Report a problem" chevron onPress={() => void Linking.openURL(LINKS.issues)} />
           {/* The app's version: the website has none of its own to show. */}
           {Platform.OS !== 'web' && (
-            <Row
-              label="Version"
-              value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version}
-              sub={update ? `${update.version} is out` : undefined}
-              chevron={!!update}
-              onPress={update ? () => void Linking.openURL(update.url) : undefined}
-            />
+            <Row label="Version" value={TEST_BUILD ? `${expo.version} test ${TEST_COMMIT}` : expo.version} />
           )}
         </Group>
 
@@ -272,6 +290,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
   },
   accountTitle: { fontFamily: F.medium, fontSize: 17, color: C.ink },
+  updateDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.railBlue },
   me: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
   note: { fontFamily: F.regular, fontSize: 13, color: C.ink3, marginHorizontal: 20, marginTop: -12, marginBottom: 16 },
   input: {
