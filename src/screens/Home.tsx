@@ -32,7 +32,7 @@ import {
   type Binned,
   type CircuitInfo,
 } from '../circuits';
-import { feed, onLeftCommunity, type FeedSort } from '../community';
+import { feed, likedCircuits, onLeftCommunity, type FeedSort } from '../community';
 import { syncNow } from '../sync';
 import {
   EXAMPLES,
@@ -502,10 +502,42 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   const account = useAccount();
   // Signed in (or with something online), circuits can be filtered by who can open them.
   const online = !!account.profile || circuits.some((c) => c.visibility !== 'me');
-  const QUICK = online
-    ? ['All', 'Public', 'Private link', 'Only me', 'Remixes', 'Deleted']
-    : ['All', 'Remixes', 'Deleted'];
+  const QUICK = [
+    'All',
+    ...(online ? ['Public', 'Private link', 'Only me'] : []),
+    'Remixes',
+    ...(account.profile ? ['Liked'] : []),
+    'Deleted',
+  ];
   const inBin = QUICK[quick] === 'Deleted';
+  const inLiked = QUICK[quick] === 'Liked';
+
+  // Liked: other people's circuits, read from the account each time it's looked at.
+  const me = account.session?.user.id;
+  const [likes, setLikes] = useState<RemoteCircuit[] | null>(null);
+  const [likesFailed, setLikesFailed] = useState(false);
+  const loadLikes = useCallback(
+    () =>
+      likedCircuits().then(
+        (rows) => {
+          setLikes(rows);
+          setLikesFailed(false);
+        },
+        () => setLikesFailed(true),
+      ),
+    [],
+  );
+  // Someone else signed in, or nobody: their likes aren't these, and the filters aren't the same ones.
+  useEffect(() => {
+    setLikes(null);
+    setQuick(0);
+  }, [me]);
+  useFocusEffect(
+    useCallback(() => {
+      if (inLiked && me) void loadLikes();
+    }, [inLiked, me, loadLikes]),
+  );
+  useEffect(() => onLeftCommunity((gone) => setLikes((now) => now && now.filter((r) => r.id !== gone))), []);
 
   const refresh = useCallback(() => {
     void listCircuits().then(setCircuits);
@@ -527,7 +559,17 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   const add = async (): Promise<void> =>
     navigation.navigate('Workbench', { name: await freeName('Untitled circuit'), fresh: true });
 
-  const allTags = useMemo(() => [...new Set(circuits.flatMap(tagsOf))].sort(), [circuits]);
+  const allTags = useMemo(
+    () => [...new Set(inLiked ? (likes ?? []).flatMap((r) => r.tags) : circuits.flatMap(tagsOf))].sort(),
+    [circuits, likes, inLiked],
+  );
+  const likesShown = useMemo(() => {
+    let list = likes ?? [];
+    if (tags.length) list = list.filter((r) => r.tags.some((t) => tags.includes(t)));
+    if (sort === 'name') list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+    if (sort === 'created') list = [...list].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return list;
+  }, [likes, tags, sort]);
   const shown = useMemo(() => {
     let list = circuits;
     const pick = QUICK[quick] ?? 'All';
@@ -550,6 +592,13 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
       navigation.navigate('Circuit', { id: info.id });
     },
     [navigation, shown],
+  );
+  const openLiked = useCallback(
+    (to: { remote: string }) => {
+      setTrail(likesShown.map((r) => ({ remote: r.id })));
+      navigation.navigate('Circuit', to);
+    },
+    [navigation, likesShown],
   );
   const openMenu = useCallback(
     (info: CircuitInfo, card: CardProps, at: At) => setMenu({ items: mineMenu(info, navigation, openShare), card, at }),
@@ -662,12 +711,12 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
               account.profile
                 ? () => {
                     setPulling(true);
-                    void syncNow().finally(() => setPulling(false));
+                    void (inLiked ? loadLikes() : syncNow()).finally(() => setPulling(false));
                   }
                 : undefined
             }
-            data={inBin ? binned : (shown as (CircuitInfo | Binned)[])}
-            keyExtractor={(c: CircuitInfo | Binned) => ('info' in c ? c.info.id : c.id)}
+            data={(inBin ? binned : inLiked ? likesShown : shown) as (CircuitInfo | Binned | RemoteCircuit)[]}
+            keyExtractor={(c: CircuitInfo | Binned | RemoteCircuit) => ('info' in c ? c.info.id : c.id)}
             numColumns={columns}
             columnWrapperStyle={s.gridRow}
             contentContainerStyle={{ paddingTop: 16, paddingBottom: insets.bottom + 96 }}
@@ -679,17 +728,29 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
               ) : undefined
             }
             ListEmptyComponent={
-              <Text style={s.note}>
-                {inBin
-                  ? `Nothing deleted. Deleted circuits stay here for ${BIN_DAYS} days`
-                  : circuits.length
-                    ? 'Nothing matches these filters'
-                    : 'No circuits yet'}
-              </Text>
+              inLiked && !likes && !likesFailed ? (
+                <ActivityIndicator color={C.ink3} style={{ marginTop: 24 }} />
+              ) : (
+                <Text style={s.note}>
+                  {inBin
+                    ? `Nothing deleted. Deleted circuits stay here for ${BIN_DAYS} days`
+                    : inLiked
+                      ? likesFailed && !likes
+                        ? 'What you’ve liked can’t be reached right now'
+                        : likes?.length
+                          ? 'Nothing matches these filters'
+                          : 'Nothing liked yet'
+                      : circuits.length
+                        ? 'Nothing matches these filters'
+                        : 'No circuits yet'}
+                </Text>
+              )
             }
-            renderItem={({ item }: { item: CircuitInfo | Binned }) =>
+            renderItem={({ item }: { item: CircuitInfo | Binned | RemoteCircuit }) =>
               'info' in item ? (
                 <BinCard item={item} width={cardWidth} onMenu={openBinMenu} />
+              ) : 'link_code' in item ? (
+                <SharedCard item={item} width={cardWidth} open={openLiked} onMenu={openSharedMenu} />
               ) : (
                 <MyCard info={item} width={cardWidth} onOpen={openMine} onMenu={openMenu} />
               )
