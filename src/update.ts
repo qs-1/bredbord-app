@@ -1,21 +1,24 @@
-// Whether a newer Bredbord is out on GitHub Releases, shown quietly on the Version row in Settings
-// and nowhere else: no pop-ups, no badges. Asked at most twice a day, the answer kept on the phone;
-// with no network it says nothing.
+// Whether a newer Bredbord is out on GitHub Releases: a dot on the picture that opens Settings, and the
+// update first in Settings. No pop-ups. Asked when the app opens or is come back to, at most twice a
+// day, the answer kept on the phone; with no network it says nothing.
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from './storage';
 import { expo } from '../app.json';
 
 const PAGE = 'https://github.com/qs-1/bredbord-app/releases/latest';
 const LATEST = 'https://api.github.com/repos/qs-1/bredbord-app/releases/latest';
+const DOWNLOADS = 'https://github.com/qs-1/bredbord-app/releases/download';
 const KEY = 'update';
 const EVERY = 12 * 60 * 60 * 1000;
 
 export interface Update {
   /** The newer version, e.g. "0.1.8". */
   version: string;
-  /** Its release page, with what's new and the APK. */
+  /** Its release page, with what's new. */
   url: string;
+  /** The APK itself, named as the Release workflow names it. */
+  apk: string;
 }
 
 interface Kept {
@@ -36,7 +39,9 @@ export function newer(a: string, b: string): boolean {
 }
 
 function asUpdate(kept: Kept | null): Update | null {
-  return kept && newer(kept.version, expo.version) ? { version: kept.version, url: kept.url } : null;
+  if (!kept || !newer(kept.version, expo.version)) return null;
+  const { version, url } = kept;
+  return { version, url, apk: `${DOWNLOADS}/v${version}/bredbord-${version}.apk` };
 }
 
 async function check(): Promise<Update | null> {
@@ -82,17 +87,35 @@ async function fromApi(): Promise<Found | null> {
   }
 }
 
+let current: Update | null = null;
+let asking = false;
+const listeners = new Set<(u: Update | null) => void>();
+
+async function look(): Promise<void> {
+  if (asking) return;
+  asking = true;
+  try {
+    current = await check();
+    listeners.forEach((fn) => fn(current));
+  } finally {
+    asking = false;
+  }
+}
+
+// The website is always the newest: nothing to update. The app can stay open in the background for
+// days, so it looks again each time it's come back to.
+if (Platform.OS !== 'web') {
+  void look();
+  AppState.addEventListener('change', (state) => state === 'active' && void look());
+}
+
 /** A newer version, if one is out; null otherwise, or until the answer is known. */
 export function useUpdate(): Update | null {
-  const [update, setUpdate] = useState<Update | null>(null);
+  const [update, setUpdate] = useState(current);
   useEffect(() => {
-    let live = true;
-    // The website is always the newest: nothing to update.
-    if (Platform.OS === 'web') return;
-    void check().then((u) => live && setUpdate(u));
-    return () => {
-      live = false;
-    };
+    listeners.add(setUpdate);
+    setUpdate(current);
+    return () => void listeners.delete(setUpdate);
   }, []);
   return update;
 }
