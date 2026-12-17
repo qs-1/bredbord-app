@@ -42,6 +42,7 @@ DeskPage.web.tsx     the desk as a frame of the site's /embed/ page
 files.web.ts         Save and Open as browser downloads and file pickers
 back.web.ts          the browser's Back closes what's open first, like Android's back
 siteImport.web.ts    circuits the site saved in this browser, brought into My circuits
+install.web.ts       nothing to download: the website is always the newest
 links.ts             an address for each screen (/community, /mine, /c/<code>, /u/<name>, /app)
 GoogleWebButton.tsx  Google's own sign-in button
 ```

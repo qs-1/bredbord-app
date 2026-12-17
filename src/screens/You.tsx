@@ -36,6 +36,7 @@ import { BottomSheet, Button, Group, IconButton, Person, Row, SheetHead, Tick } 
 import { SignInSheet } from '../SignIn';
 import { TEST_BUILD, TEST_COMMIT } from '../test-build';
 import { useUpdate } from '../update';
+import { installUpdate, stopDownload, useInstall } from '../install';
 
 export const LINKS = {
   website: 'https://bredbord.vercel.app/',
@@ -49,6 +50,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
   const [signIn, setSignIn] = useState(false);
   const account = useAccount();
   const update = useUpdate();
+  const install = useInstall();
   const me = account.profile;
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState('');
@@ -100,14 +102,36 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
 
         {update && (
           <Group>
-            <Row
-              first
-              label={`Update to ${update.version}`}
-              sub="Downloads the new version. Open it to install"
-              left={<View style={s.updateDot} />}
-              chevron
-              onPress={() => void Linking.openURL(update.apk)}
-            />
+            {install.step === 'downloading' ? (
+              <Row
+                first
+                label={`Downloading ${install.version}`}
+                sub={
+                  install.total > 0
+                    ? `${Math.floor((install.done / install.total) * 100)}% of ${megabytes(install.total)}. Tap to stop`
+                    : 'Tap to stop'
+                }
+                left={<ActivityIndicator size="small" color={C.railBlue} />}
+                onPress={stopDownload}
+              />
+            ) : (
+              <Row
+                first
+                label={
+                  install.step === 'ready' && install.version === update.version
+                    ? `Install ${update.version}`
+                    : `Update to ${update.version}`
+                }
+                sub="Android asks you to install it. Your circuits stay"
+                left={<View style={s.updateDot} />}
+                chevron
+                onPress={() =>
+                  void installUpdate(update).catch((e: unknown) =>
+                    alert('The update didn’t work', e instanceof Error ? e.message : undefined),
+                  )
+                }
+              />
+            )}
             <Row label="What’s new" chevron onPress={() => void Linking.openURL(update.url)} />
           </Group>
         )}
@@ -263,6 +287,8 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
     </View>
   );
 }
+
+const megabytes = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
 /** High or Low, tinted a little so the two read apart at a glance. */
 function Level({ high }: { high: boolean }) {
