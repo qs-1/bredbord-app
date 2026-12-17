@@ -162,6 +162,24 @@ export async function getOriginal(id: string): Promise<RemoteCircuit | null> {
   return row;
 }
 
+/** The public circuits the person has liked, the last liked first. */
+export async function likedCircuits(): Promise<RemoteCircuit[]> {
+  const uid = getAccount().session?.user.id;
+  if (!supabase || !uid) return [];
+  const { data, error } = await supabase
+    .from('likes')
+    .select(`created_at, circuit:circuits!inner(${LIST_COLUMNS})`)
+    .eq('user_id', uid)
+    .eq('circuit.visibility', 'public')
+    .eq('circuit.hidden', false)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  const rows = ((data ?? []) as unknown as { circuit: RemoteCircuit }[]).map((r) => r.circuit);
+  for (const r of rows) seen.set(r.id, r);
+  return rows;
+}
+
 export async function liked(circuitId: string): Promise<boolean> {
   const uid = getAccount().session?.user.id;
   if (!supabase || !uid) return false;
