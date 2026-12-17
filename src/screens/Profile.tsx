@@ -1,8 +1,9 @@
 // A person's page: their picture, name, when they joined, and the circuits they've made public. The
-// user's own page is where the top-right button on Home leads, with Settings at its top right.
+// user's own opens from Settings, or from their name on a circuit; then Settings is at its top right.
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigationState } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
 import { useAccount } from '../account';
@@ -37,6 +38,8 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
   const [circuits, setCircuits] = useState<RemoteCircuit[] | null>(last?.circuits ?? null);
   const account = useAccount();
   const mine = !!account.profile && account.profile.username === route.params.username;
+  // Opened from Settings, Back goes there already.
+  const fromSettings = useNavigationState((n) => n.routes[n.index - 1]?.name === 'You');
   const [menu, setMenu] = useState<{ items: MenuItem[]; card: CardProps; at: CardAt } | null>(null);
   const [signIn, setSignIn] = useState<{ title: string; then: () => void } | null>(null);
   const askSignIn = useCallback((title: string, then: () => void) => setSignIn({ title, then }), []);
@@ -68,7 +71,7 @@ export function Profile({ navigation, route }: NativeStackScreenProps<Screens, '
       <View style={s.top}>
         <IconButton icon="chevl" label="Back" onPress={() => navigation.goBack()} />
         <View style={{ flex: 1 }} />
-        {mine && <IconButton icon="gear" label="Settings" onPress={() => navigation.navigate('You')} />}
+        {mine && !fromSettings && <IconButton icon="gear" label="Settings" onPress={() => navigation.navigate('You')} />}
       </View>
       {who === null ? (
         <Text style={s.note}>Nobody by that name</Text>

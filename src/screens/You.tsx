@@ -1,5 +1,6 @@
 // Settings: the account (sign in, or the person's name and picture), the settings, and about
-// Bredbord. Delete account sits last. Reached from the person's own page, or from Home when signed out.
+// Bredbord. Delete account sits last. Reached from the picture at the top right of Home; the person's
+// own page, as others see it, opens from here.
 import { useState } from 'react';
 import { alert, note } from '../dialog';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -93,6 +94,11 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
               <Person part={me.picture} size={56} />
               <Text style={s.accountTitle}>{me.username}</Text>
             </View>
+            <Row
+              label="View public profile"
+              chevron
+              onPress={() => navigation.navigate('Profile', { username: me.username })}
+            />
             <Row
               label="Change name"
               chevron

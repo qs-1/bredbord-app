@@ -620,12 +620,8 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
         <Logo />
         <Pressable
           style={s.you}
-          onPress={() =>
-            account.profile
-              ? navigation.navigate('Profile', { username: account.profile.username })
-              : navigation.navigate('You')
-          }
-          accessibilityLabel={account.profile ? 'Your page' : 'Settings'}
+          onPress={() => navigation.navigate('You')}
+          accessibilityLabel="Settings"
           android_ripple={{ color: C.press, borderless: true, radius: 22 }}
         >
           {account.profile ? (
