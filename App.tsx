@@ -20,6 +20,8 @@ import { OverlayHost } from './src/overlay';
 import { NameGate } from './src/SignIn';
 // Keeps the account's circuits and the phone's in step from the start.
 import './src/sync';
+// Deletes an update an earlier run downloaded: installed by now, or not wanted.
+import './src/install';
 import { About } from './src/screens/About';
 import { Circuit } from './src/screens/Circuit';
 import { Edit } from './src/screens/Edit';
