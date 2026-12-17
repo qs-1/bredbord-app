@@ -1399,8 +1399,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         }
         groups={[
           [
-            { label: 'Share', icon: 'share', onPress: () => void share() },
+            { label: 'Open file', icon: 'open', onPress: () => void fileOpen() },
+            { label: 'Add from file', icon: 'plus', onPress: () => void fileAdd() },
+            { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
+          ],
+          [
             { label: 'Details', icon: 'pencil', onPress: () => void editDetails() },
+            { label: 'Share', icon: 'share', onPress: () => void share() },
             { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
           ],
           [
@@ -1409,11 +1414,6 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               icon: 'schematic',
               onPress: () => (docNow.current ? setSchematicOpen(true) : say('Still loading')),
             },
-          ],
-          [
-            { label: 'Open file', icon: 'open', onPress: () => void fileOpen() },
-            { label: 'Add from file', icon: 'plus', onPress: () => void fileAdd() },
-            { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
           ],
         ]}
       />
