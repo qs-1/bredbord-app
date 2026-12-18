@@ -9,7 +9,7 @@ A breadboard and circuit simulator for Android. The desk and the simulator are s
 The same app, built for the browser, is the website's phone version (see
 [ARCHITECTURE.md](ARCHITECTURE.md)).
 
-Get the app from [Releases](https://github.com/qs-1/bredbord-app/releases/latest) (64-bit Android phones).
+Get the app from [Releases](https://github.com/qs-1/bredbord-app/releases/latest) (Android phones, 32-bit and 64-bit).
 
 ## Build
 
@@ -18,7 +18,7 @@ Needs Node 22+, Java 21 and the Android SDK.
 ```bash
 npm install
 npx expo prebuild --platform android
-cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 ```
 
 Accounts and sharing need a `.env` with `EXPO_PUBLIC_SUPABASE_URL`,
