@@ -2,6 +2,13 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.3
+
+- Wires lie flat and side by side in bundles, and cross each other one wire high
+- Settings: pick Graphics and Wires from pictures. Classic wires are laid out as before
+- Update from Settings: the app downloads it, and Android asks you to install it
+- The simulator menu is in the same order as on the website
+
 ## 0.3.2
 
 - A dot on your picture when a newer version is out, and the update first in Settings

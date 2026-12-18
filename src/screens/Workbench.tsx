@@ -571,6 +571,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     send({
       type: 'settings',
       graphics: now.graphics,
+      wires: now.wires,
       magnifier: now.magnifier,
       pinNames: !now.hidePinNames,
       hideWires: now.hideWires,
@@ -748,7 +749,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [aboutOpen, setAboutOpen] = useState(false);
   // How tall the card is with everything in it, as drawn: its fully open stop.
   const [cardHeight, setCardHeight] = useState(0);
-  const hasCard = options.length > 0 || !!pins || knob !== null || !!play || !!memory || !!cpu || code !== null || !!about;
+  const hasCard =
+    options.length > 0 || !!pins || knob !== null || !!play || !!memory || !!cpu || code !== null || !!about;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
   const sub = cs.selection?.sub;
   const warning = one ? (cs.warning ?? '') : '';
