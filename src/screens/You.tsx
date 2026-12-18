@@ -32,6 +32,7 @@ import {
 import { forgetAccount } from '../circuits';
 import { setSetting, useSettings } from '../settings';
 import { C, F } from '../theme';
+import { Choices, ClassicPicture, HighPicture, LowPicture, TidyPicture } from '../Choices';
 import { BottomSheet, Button, Group, IconButton, Person, Row, SheetHead, Tick } from '../ui';
 import { SignInSheet } from '../SignIn';
 import { TEST_BUILD, TEST_COMMIT } from '../test-build';
@@ -166,11 +167,26 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         )}
 
         <Group label="Settings">
-          <Row
+          <Choices
             first
             label="Graphics"
-            right={<Level high={set.graphics === 'high'} />}
-            onPress={() => setSetting('graphics', set.graphics === 'high' ? 'low' : 'high')}
+            value={set.graphics}
+            aspect={120 / 48}
+            choices={[
+              { value: 'high', label: 'High', picture: <HighPicture /> },
+              { value: 'low', label: 'Low', picture: <LowPicture /> },
+            ]}
+            onChange={(v) => setSetting('graphics', v)}
+          />
+          <Choices
+            label="Wires"
+            value={set.wires}
+            aspect={120 / 64}
+            choices={[
+              { value: 'tidy', label: 'Tidy', tag: 'New', picture: <TidyPicture /> },
+              { value: 'classic', label: 'Classic', picture: <ClassicPicture /> },
+            ]}
+            onChange={(v) => setSetting('wires', v)}
           />
           <Row
             label="Vibrate on snaps and taps"
@@ -290,18 +306,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
 
 const megabytes = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 
-/** High or Low, tinted a little so the two read apart at a glance. */
-function Level({ high }: { high: boolean }) {
-  return (
-    <View style={[s.level, { backgroundColor: high ? 'rgba(47,168,79,0.13)' : 'rgba(240,122,26,0.14)' }]}>
-      <Text style={[s.levelText, { color: high ? '#1e7a38' : '#a8520f' }]}>{high ? 'High' : 'Low'}</Text>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
-  level: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 },
-  levelText: { fontFamily: F.medium, fontSize: 14 },
   screen: { flex: 1, backgroundColor: C.bar },
   top: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
   big: { fontFamily: F.medium, fontSize: 28, color: C.ink, marginHorizontal: 20, marginTop: 4, marginBottom: 16 },

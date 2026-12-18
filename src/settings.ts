@@ -5,6 +5,8 @@ import AsyncStorage from './storage';
 
 export interface Settings {
   graphics: 'high' | 'low';
+  /** How wires are laid out: side by side in bundles (tidy) or each on its own, as before (classic). */
+  wires: 'tidy' | 'classic';
   vibrate: boolean;
   keepAwake: boolean;
   magnifier: boolean;
@@ -19,6 +21,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   graphics: 'high',
+  wires: 'tidy',
   vibrate: true,
   keepAwake: true,
   magnifier: true,
