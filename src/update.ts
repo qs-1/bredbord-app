@@ -1,6 +1,6 @@
 // Whether a newer Bredbord is out on GitHub Releases: a dot on the picture that opens Settings, and the
-// update first in Settings. No pop-ups. Asked when the app opens or is come back to, at most twice a
-// day, the answer kept on the phone; with no network it says nothing.
+// update first in Settings. No pop-ups. Asked each time the app opens or is come back to (not again
+// within 5 minutes), the answer kept on the phone; with no network it says nothing.
 import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from './storage';
@@ -10,7 +10,7 @@ const PAGE = 'https://github.com/qs-1/bredbord-app/releases/latest';
 const LATEST = 'https://api.github.com/repos/qs-1/bredbord-app/releases/latest';
 const DOWNLOADS = 'https://github.com/qs-1/bredbord-app/releases/download';
 const KEY = 'update';
-const EVERY = 12 * 60 * 60 * 1000;
+const EVERY = 5 * 60 * 1000;
 
 export interface Update {
   /** The newer version, e.g. "0.1.8". */
