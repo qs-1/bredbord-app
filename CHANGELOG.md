@@ -2,6 +2,10 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.4
+
+- The update dot shows within minutes of a new version, not up to 12 hours later
+
 ## 0.3.3
 
 - Wires lie flat and side by side in bundles, and cross each other one wire high

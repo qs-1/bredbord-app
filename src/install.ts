@@ -49,8 +49,19 @@ function clearFolder(): void {
 // What an earlier run downloaded has been installed by now, or isn't wanted: it goes.
 if (Platform.OS === 'android') clearFolder();
 
-/** The APK's size as the release lists it, from GitHub's API; null when the API didn't answer. */
+/**
+ * The APK's size: from the download link itself (GitHub sends it on to the file, which says its length;
+ * no rate limit), else from GitHub's API (60 asks an hour per network); null when neither answered.
+ */
 async function listedSize(version: string, name: string): Promise<number | null> {
+  try {
+    const res = await fetch(`${DOWNLOADS}v${version}/${name}`, { method: 'HEAD' });
+    if (res.status === 404) throw new Error('That version has no Android app to download');
+    const size = Number(res.headers.get('content-length'));
+    if (res.ok && size > 0) return size;
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith('That version')) throw e;
+  }
   try {
     const res = await fetch(`https://api.github.com/repos/${REPO}/releases/tags/v${version}`, {
       headers: { Accept: 'application/vnd.github+json' },
@@ -125,8 +136,8 @@ export async function installUpdate(update: Update): Promise<void> {
       idempotent: true,
       signal: abort.signal,
       onProgress: ({ bytesWritten, totalBytes }) => {
-        // GitHub's API didn't answer (it allows 60 asks an hour per network): the file's own length,
-        // as GitHub sends it, is what it's checked against.
+        // Neither the link nor GitHub's API said the size: the file's own length, as GitHub sends it,
+        // is what it's checked against.
         if (!expected && totalBytes > 0) expected = totalBytes;
         const total = expected ?? totalBytes;
         // Redrawn once a percent, not on every block that comes in.
