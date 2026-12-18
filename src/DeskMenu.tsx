@@ -1,8 +1,9 @@
 // The desk's ⋯ menu, top right: Share and the circuit's details, files, the settings that matter while
 // building (the same ones as on the You page) and what fingers do on the desk. The website keeps these in
 // its hamburger and More menus; a phone has room for one.
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ClassicPicture, HighPicture, LowPicture, TidyPicture } from './Choices';
 import { Overlay } from './overlay';
 import { Press } from './Press';
 import { Icon, type IconName } from './Px';
@@ -61,10 +62,22 @@ export function DeskMenu({
       on: settings.hidePinNames,
       flip: () => setSetting('hidePinNames', !settings.hidePinNames),
     },
+  ];
+  // Graphics and Wires: a tap flips between the two, with the same small picture Settings shows.
+  const low = settings.graphics === 'low';
+  const classic = settings.wires === 'classic';
+  const pickers: { label: string; value: string; picture: ReactNode; flip: () => void }[] = [
     {
-      label: 'Low graphics',
-      on: settings.graphics === 'low',
-      flip: () => setSetting('graphics', settings.graphics === 'low' ? 'high' : 'low'),
+      label: 'Graphics',
+      value: low ? 'Low' : 'High',
+      picture: low ? <LowPicture /> : <HighPicture />,
+      flip: () => setSetting('graphics', low ? 'high' : 'low'),
+    },
+    {
+      label: 'Wires',
+      value: classic ? 'Classic' : 'Tidy',
+      picture: classic ? <ClassicPicture /> : <TidyPicture />,
+      flip: () => setSetting('wires', classic ? 'tidy' : 'classic'),
     },
   ];
 
@@ -109,6 +122,21 @@ export function DeskMenu({
             >
               <Text style={s.text}>{t.label}</Text>
               <Tick on={t.on} />
+            </Press>
+          ))}
+          {pickers.map((p) => (
+            <Press
+              key={p.label}
+              style={[s.row, s.line]}
+              android_ripple={{ color: C.press }}
+              onPress={p.flip}
+              accessibilityRole="button"
+              accessibilityLabel={`${p.label}: ${p.value}`}
+              accessibilityHint="Switches to the other one"
+            >
+              <Text style={s.text}>{p.label}</Text>
+              <Text style={s.value}>{p.value}</Text>
+              <View style={s.thumb}>{p.picture}</View>
             </Press>
           ))}
           <Press style={[s.row, s.line, s.groupLine]} android_ripple={{ color: C.press }} onPress={act(onHelp)}>
@@ -170,6 +198,16 @@ const s = StyleSheet.create({
   // Between groups: a heavier line, as the website's menus have.
   groupLine: { borderTopWidth: 6, borderTopColor: C.bar },
   text: { flex: 1, fontFamily: F.regular, fontSize: 15, color: C.ink },
+  value: { fontFamily: F.regular, fontSize: 15, color: C.ink2 },
+  thumb: {
+    width: 56,
+    height: 30,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: C.line,
+    backgroundColor: C.desk,
+    overflow: 'hidden',
+  },
   list: {
     marginHorizontal: 16,
     marginBottom: 8,
