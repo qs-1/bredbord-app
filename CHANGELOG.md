@@ -4,7 +4,7 @@ The Release workflow puts a version's section on its GitHub release, so add one 
 
 ## 0.3.5
 
-- Installs on phones that run 32-bit Android, such as the Galaxy A04e
+- Installs on phones that run 32-bit Android
 
 ## 0.3.4
 

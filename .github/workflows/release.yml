@@ -56,7 +56,7 @@ jobs:
 
       - run: npx expo prebuild --platform android --no-install
 
-      # 32-bit code as well as 64-bit: cheap phones such as the Galaxy A04e run 32-bit Android on a
+      # 32-bit code as well as 64-bit: some cheap phones run 32-bit Android on a
       # 64-bit chip, and refuse an APK without it ("package appears to be invalid").
       - name: Build the APK
         working-directory: android
