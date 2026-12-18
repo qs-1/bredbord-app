@@ -2,6 +2,10 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.5
+
+- Installs on phones that run 32-bit Android, such as the Galaxy A04e
+
 ## 0.3.4
 
 - The update dot shows within minutes of a new version, not up to 12 hours later
