@@ -54,6 +54,11 @@ GoogleWebButton.tsx  Google's own sign-in button
 `circuits.ts` keeps them in AsyncStorage: one small list (names, parts, times) read to draw the home
 screen, and each circuit's document and picture under keys of their own, read only when needed.
 
+`desk-keep.ts` keeps the workbench's circuit as it changes. It remembers the version the changes were made
+to, so another device's version that arrives meanwhile is kept as a copy, not written over. A circuit with
+parts this version doesn't know can be opened and run; changing it makes a copy. When the phone refuses a
+save, a message says so, once, and offers to save the circuit as a file.
+
 Each circuit belongs to an account, or to the phone when it was made signed out. My circuits shows
 the signed-in account's, or the phone's own when signed out; the rest stay stored, out of sight.
 Signing in moves the phone's own circuits into that account.
