@@ -1,0 +1,312 @@
+// Nobody ever loses a circuit: the ways one used to be written over without a word, on the phone. The same
+// rules are tested for the website in its own repository (tests/nothing-lost.test.ts).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Account, newPhone } from './phone.mjs';
+
+/** A board with these wires on it. */
+const board = (...ids) => ({
+  version: 1,
+  boards: [{ id: 'b1', type: 'bb830', x: 0, z: 0 }],
+  parts: [],
+  wires: ids.map((id, i) => ({
+    id,
+    a: { board: 'b1', hole: `a${i + 1}` },
+    b: { board: 'b1', hole: `j${i + 1}` },
+    color: 'red',
+  })),
+  nextId: 50,
+});
+const wires = (doc) => doc.wires.map((w) => w.id);
+
+/**
+ * The desk and the workbench round it, talking as src/embed.ts and Workbench.tsx do: the desk sends its
+ * circuit a moment after each change (`send`), and answers a load.
+ */
+async function workbench(phone, id, { doc = board(), knows = () => true } = {}) {
+  const desk = { doc, sent: 0, waiting: false, inbox: [], outbox: [] };
+  const said = [];
+  const made = [];
+  const keep = new phone.DeskKeep(id, {
+    send: (m) => desk.inbox.push(structuredClone(m)),
+    make: async (circuit, from) => {
+      const name = from ? `${from.name} copy` : 'New';
+      const info = await phone.circuits.createCircuit(name, circuit);
+      made.push(info);
+      return info;
+    },
+    say: (text) => said.push(text),
+    tell: (title, message) => said.push(`${title}. ${message}`),
+    cantOpen: (why) => said.push(`closed: ${why}`),
+    cantSave: () => said.push('not saved'),
+  });
+  /** The desk sends what's waiting. */
+  const send = () => {
+    if (!desk.waiting) return;
+    desk.waiting = false;
+    desk.outbox.push({ type: 'doc', doc: structuredClone(desk.doc), n: ++desk.sent });
+  };
+  /** The desk reads what the app sent it. */
+  const deskReads = () => {
+    for (const m of desk.inbox.splice(0)) {
+      if (m.after !== undefined) {
+        send();
+        if (m.after !== desk.sent) continue;
+      }
+      if (m.doc.version > 1) {
+        desk.outbox.push({ type: 'unopened', key: m.key, error: 'Saved by a newer version' });
+        continue;
+      }
+      const parts = m.doc.parts.filter(knows);
+      desk.doc = { ...m.doc, parts };
+      desk.outbox.push({
+        type: 'loaded',
+        key: m.key,
+        doc: structuredClone(desk.doc),
+        whole: parts.length === m.doc.parts.length,
+      });
+    }
+  };
+  /** The app reads what the desk sent it. */
+  const appReads = () => {
+    for (const m of desk.outbox.splice(0)) {
+      if (m.type === 'doc') void keep.changed(m.doc, m.n);
+      else if (m.type === 'loaded') void keep.loaded(m.doc, m.key, m.whole);
+      else void keep.unopened(m.key, m.error);
+    }
+  };
+  /** Both, until there's nothing left to say. */
+  const talk = async () => {
+    do {
+      deskReads();
+      appReads();
+      await keep.settled();
+    } while (desk.inbox.length || desk.outbox.length);
+  };
+  const draw = (wire) => {
+    desk.doc = { ...desk.doc, wires: [...desk.doc.wires, { ...board('x').wires[0], id: wire }] };
+    desk.waiting = true;
+  };
+  await keep.open();
+  await talk();
+  return { desk, keep, said, made, draw, send, deskReads, appReads, talk, close: () => keep.close() };
+}
+
+/** A circuit in the account, on the phone, and on its desk. */
+async function open(doc = board('w1'), options) {
+  const account = new Account();
+  account.add(doc);
+  const phone = await newPhone(account);
+  const [info] = await phone.circuits.listCircuits();
+  const bench = await workbench(phone, info.id, options);
+  const stored = async (id = info.id) => wires(await phone.circuits.readCircuit(id));
+  const copy = async () => (await phone.circuits.listCircuits()).find((c) => c.name === 'Mine (other device)');
+  return { account, row: account.rows[0], phone, info, stored, copy, ...bench };
+}
+
+test('a newer version goes on a desk with nothing unsaved, and later work goes over it', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1', 'laptop2'));
+  t.phone.toFront?.();
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  await t.talk();
+  assert.deepEqual(wires(t.desk.doc), ['w1', 'laptop1', 'laptop2']);
+  assert.deepEqual(t.said, ['Updated with the newer version from your account']);
+  t.draw('phone1');
+  t.send();
+  await t.talk();
+  await t.phone.sync.syncNow();
+  assert.deepEqual(wires(t.row.doc), ['w1', 'laptop1', 'laptop2', 'phone1']);
+  assert.equal((await t.phone.circuits.listCircuits()).length, 1);
+  t.close();
+});
+
+test('a change not sent yet stays, and the newer version is kept as a copy', async () => {
+  const t = await open();
+  t.draw('phone1');
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  await t.talk();
+  assert.deepEqual(wires(t.desk.doc), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored(), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored((await t.copy()).id), ['w1', 'laptop1']);
+  await t.phone.sync.syncNow();
+  assert.deepEqual(wires(t.row.doc), ['w1', 'phone1']);
+  assert.deepEqual(wires(t.account.rows[1].doc), ['w1', 'laptop1']);
+  t.close();
+});
+
+test('a change that crosses the newer version on its way isn’t lost either', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  // The load is on its way to the desk as the desk's change is on its way to the app.
+  t.draw('phone1');
+  t.send();
+  await t.talk();
+  assert.deepEqual(wires(t.desk.doc), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored(), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored((await t.copy()).id), ['w1', 'laptop1']);
+  t.close();
+});
+
+test('a desk that never answers doesn’t save over what it never had', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  t.desk.inbox.length = 0;
+  await t.keep.changed(board('w1', 'phone1'));
+  assert.deepEqual(await t.stored(), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored((await t.copy()).id), ['w1', 'laptop1']);
+  t.close();
+});
+
+test('a change saved while the newer version was being written isn’t marked as in the account', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1'));
+  let saving;
+  t.phone.storage.beforeWrite = async () => {
+    t.phone.storage.beforeWrite = async () => undefined;
+    saving = t.keep.changed(board('w1', 'phone1'), 1);
+    await new Promise((r) => setTimeout(r, 5));
+  };
+  await t.phone.sync.syncNow();
+  await saving;
+  await t.phone.sync.syncNow();
+  assert.deepEqual(wires(t.row.doc), ['w1', 'phone1']);
+  assert.deepEqual(await t.stored((await t.copy()).id), ['w1', 'laptop1']);
+  t.close();
+});
+
+test('a like touches neither the desk nor the circuit', async () => {
+  const t = await open();
+  const written = [];
+  t.phone.storage.beforeWrite = async (key) => void written.push(key);
+  t.account.change(t.row, undefined, { title: 'Better name' });
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  assert.deepEqual(t.desk.inbox, []);
+  assert.deepEqual(written, []);
+  const now = await t.phone.circuits.getCircuit(t.info.id);
+  assert.deepEqual([now.name, now.synced, now.dirty], ['Better name', t.row.updated_at, false]);
+  t.close();
+});
+
+test('a like doesn’t take an edit made while the circuits were coming down', async () => {
+  const t = await open();
+  t.account.change(t.row);
+  t.account.whileFetching = () => t.keep.changed(board('w1', 'phone1'), 1);
+  await t.phone.sync.syncNow();
+  assert.deepEqual(await t.stored(), ['w1', 'phone1']);
+  assert.deepEqual(wires(t.row.doc), ['w1', 'phone1']);
+  assert.equal(await t.copy(), undefined);
+  t.close();
+});
+
+const newer = { ...board('w1'), parts: [{ id: 'p1', def: 'dht22', pins: [{ board: 'b1', hole: 'c10' }] }] };
+
+test('a circuit with a part the desk doesn’t know is never saved over: a change makes a copy', async () => {
+  const t = await open(newer, { knows: (p) => p.def !== 'dht22' });
+  assert.match(t.said.join(), /can’t be shown here/);
+  t.draw('phone1');
+  t.send();
+  t.draw('phone2');
+  t.send();
+  await t.talk();
+  await t.phone.sync.syncNow();
+  assert.deepEqual(t.row.doc, newer);
+  assert.equal(t.made.length, 1);
+  assert.equal(t.account.rows[1].title, 'Mine copy');
+  assert.deepEqual(wires(t.account.rows[1].doc), ['w1', 'phone1', 'phone2']);
+  t.close();
+});
+
+test('so it is with a desk too old to say it left something out', async () => {
+  const t = await open(newer, { knows: () => true });
+  await t.keep.open();
+  t.desk.inbox.length = 0;
+  await t.keep.loaded({ ...newer, parts: [] });
+  assert.equal(t.keep.partial, true);
+  await t.keep.changed(board('w1', 'phone1'));
+  assert.deepEqual(await t.phone.circuits.readCircuit(t.info.id), newer);
+  t.close();
+});
+
+test('a circuit the desk can’t open closes the workbench, and nothing is saved over it', async () => {
+  const t = await open({ ...board('w1'), version: 2 });
+  assert.deepEqual(t.said, ['closed: Saved by a newer version']);
+  await t.keep.changed(board('scratch'));
+  assert.deepEqual(await t.stored(), ['w1']);
+  t.close();
+});
+
+test('the other device’s version is kept even when this desk couldn’t open it', async () => {
+  const t = await open();
+  await t.keep.changed(board('w1', 'phone1'), 1);
+  const theirs = { ...board('w9'), version: 2, future: true };
+  t.account.change(t.row, theirs);
+  await t.phone.sync.syncNow();
+  const raw = await t.phone.circuits.readCircuit((await t.copy()).id);
+  assert.deepEqual(raw, { ...theirs, name: 'Mine (other device)' });
+  assert.deepEqual(wires(t.row.doc), ['w1', 'phone1']);
+  t.close();
+});
+
+test('with no room for the other version, nothing is written over it', async () => {
+  const t = await open();
+  await t.keep.changed(board('w1', 'phone1'), 1);
+  t.account.change(t.row, board('w1', 'laptop1'));
+  t.phone.storage.full = true;
+  await t.phone.sync.syncNow();
+  assert.deepEqual(wires(t.row.doc), ['w1', 'laptop1']);
+  assert.match(t.phone.notes.join(), /no room/);
+  t.close();
+});
+
+test('a save the phone refuses is said once, kept in hand and tried again', async () => {
+  const t = await open();
+  t.phone.storage.full = true;
+  await t.keep.changed(board('w1', 'phone1'), 1);
+  await t.keep.changed(board('w1', 'phone1', 'phone2'), 2);
+  assert.deepEqual(t.said, ['not saved']);
+  assert.equal(t.keep.unsaved, true);
+  t.phone.storage.full = false;
+  await t.keep.settled();
+  assert.equal(t.keep.unsaved, false);
+  assert.deepEqual(await t.stored(), ['w1', 'phone1', 'phone2']);
+  t.close();
+});
+
+test('one open on the desk isn’t taken away when it’s deleted on another device', async () => {
+  const t = await open();
+  t.account.rows = [];
+  await t.phone.sync.syncNow();
+  t.draw('phone1');
+  t.send();
+  await t.talk();
+  await t.phone.sync.syncNow();
+  assert.deepEqual(wires(t.account.rows[0].doc), ['w1', 'phone1']);
+  t.close();
+});
+
+test('an example becomes a circuit with its first change, and one circuit only', async () => {
+  const phone = await newPhone();
+  const t = await workbench(phone, null, { doc: board('w1') });
+  t.draw('a');
+  t.send();
+  t.draw('b');
+  t.send();
+  await t.talk();
+  assert.equal(t.made.length, 1);
+  assert.deepEqual(wires(await phone.circuits.readCircuit(await t.keep.id)), ['w1', 'a', 'b']);
+  // The desk starts over: it's given the circuit as it is now.
+  t.desk.sent = 0;
+  await t.keep.open();
+  await t.talk();
+  assert.deepEqual(wires(t.desk.doc), ['w1', 'a', 'b']);
+  t.close();
+});

@@ -2,7 +2,7 @@
 // app's own bar, tools and sheets round it. The desk and the app talk in messages (src/embed.ts in
 // the main project).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { note } from '../dialog';
+import { ask, note } from '../dialog';
 import {
   Animated,
   FlatList,
@@ -50,11 +50,11 @@ import {
   duplicateCircuit,
   freeName,
   getCircuit,
-  readCircuit,
-  saveCircuit,
   savePicture,
   updateCircuit,
+  type CircuitInfo,
 } from '../circuits';
+import { DeskKeep, type Workspace } from '../desk-keep';
 import { DeskMenu, GesturesSheet } from '../DeskMenu';
 import { openFile, saveToFile } from '../files';
 import { SchematicModal } from '../SchematicModal';
@@ -390,9 +390,20 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   };
   useEffect(() => () => clearTimeout(deskNoteTimer.current), []);
   const leaving = useRef(false);
-  // An example that's only being looked at isn't one of the user's circuits: it gets its place in the
-  // list (and an id) when it's first changed.
-  const saved = useRef<Promise<string> | null>(id ? Promise.resolve(id) : null);
+  // Keeps the desk's circuit as it changes (desk-keep.ts). An example that's only being looked at isn't
+  // one of the user's circuits: it gets its place in the list (and an id) when it's first changed.
+  const workspace = useRef<Workspace>(null as unknown as Workspace);
+  const keeping = useRef<DeskKeep>(null);
+  keeping.current ??= new DeskKeep(id ?? null, {
+    send: (message) => workspace.current.send(message),
+    make: (doc, from) => workspace.current.make(doc, from),
+    say: (text) => workspace.current.say(text),
+    tell: (title, message) => workspace.current.tell(title, message),
+    cantOpen: (why) => workspace.current.cantOpen(why),
+    cantSave: () => workspace.current.cantSave(),
+  });
+  const saved = keeping.current;
+  useEffect(() => () => saved.close(), [saved]);
 
   const send = useCallback((message: object): void => {
     web.current?.send(message);
@@ -405,56 +416,96 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // changed since the last one, or it has none. A picture the person framed is left alone.
   // Resolves to whether the desk was asked.
   const refreshPicture = useCallback(async (): Promise<boolean> => {
-    const to = await saved.current;
-    if (!to) return false;
+    const to = await saved.id;
+    // One the desk can't show all of keeps the picture it has.
+    if (!to || saved.partial) return false;
     const info = await getCircuit(to);
     if (!info || info.pictureCustom) return false;
     if (!edited.current && info.picture) return false;
     edited.current = false;
     send({ type: 'picture', view: 'top' });
     return true;
-  }, [send]);
+  }, [send, saved]);
 
   const pictureLater = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(pictureLater.current), []);
+
+  // The desk's word that it has sent every change, or a moment without one (a desk from before it was asked).
+  const finished = useRef<() => void>(() => undefined);
+  const finish = useCallback(
+    (): Promise<void> =>
+      new Promise((done) => {
+        finished.current = done;
+        setTimeout(done, 600);
+        send({ type: 'finish' });
+      }),
+    [send],
+  );
 
   const leave = useCallback((): void => {
     if (leaving.current) return;
     leaving.current = true;
     send({ type: 'deselect' });
-    // The picture for the home screen is the last thing on the way out; leave anyway if the desk
-    // doesn't answer. With nothing changed there's nothing to wait for.
-    const waited = edited.current;
-    void refreshPicture().then((asked) => setTimeout(() => navigation.goBack(), asked ? 220 : 0));
-  }, [navigation, send, refreshPicture]);
+    const go = async (): Promise<void> => {
+      // The picture for the home screen is the last thing on the way out; leave anyway if the desk
+      // doesn't answer. With nothing changed there's nothing to wait for.
+      const asked = await refreshPicture().catch(() => false);
+      setTimeout(() => navigation.goBack(), asked ? 220 : 0);
+    };
+    void (async () => {
+      // A change made just now may still be on its way here.
+      if (edited.current) await finish();
+      await saved.settled();
+      if (!saved.unsaved) return go();
+      leaving.current = false;
+      ask('Leave without saving?', 'There’s no room for your last changes here. A file keeps them.', [
+        { label: 'Stay', kind: 'cancel' },
+        { label: 'Save to file', kind: 'main', onPress: () => void toFile.current() },
+        {
+          label: 'Leave',
+          kind: 'bad',
+          onPress: () => {
+            leaving.current = true;
+            void go();
+          },
+        },
+      ]);
+    })();
+  }, [navigation, send, refreshPicture, finish, saved]);
 
   // A new circuit is kept once something is put on it; an example or someone's shared circuit
   // becomes the user's own as a remix of it.
   // Kept as a remix, it's "Copy of …" unless it was renamed first, as Tinkercad does, so it's plainly
   // the user's own and not the original.
-  const keepExample = (doc: unknown): Promise<string> =>
-    freeName(!fresh && titleNow.current === name ? `Copy of ${name}` : titleNow.current).then((free) =>
-      createCircuit(
-        free,
-        doc,
-        fresh
-          ? {}
-          : {
-              description: example !== undefined ? '' : (sharedFrom.current?.description ?? ''),
-              remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
-            },
-      ).then((info) => {
-        titleNow.current = info.name;
-        setTitle(info.name);
-        return info.id;
-      }),
-    );
+  // One of their own that can't be saved over (`from`) gets a copy beside it, as Duplicate makes.
+  const make = async (doc: unknown, from: CircuitInfo | null): Promise<CircuitInfo> => {
+    const isRemix = example !== undefined || !!remote;
+    const info = from
+      ? await createCircuit(await freeName(`${from.name} copy`), doc, {
+          description: from.description,
+          tags: from.tags,
+          remixOf: from.remixOf,
+        })
+      : await createCircuit(
+          await freeName(isRemix && titleNow.current === name ? `Copy of ${name}` : titleNow.current),
+          doc,
+          isRemix
+            ? {
+                description: example !== undefined ? '' : (sharedFrom.current?.description ?? ''),
+                remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
+              }
+            : {},
+        );
+    titleNow.current = info.name;
+    setTitle(info.name);
+    return info;
+  };
 
   const [shareId, setShareId] = useState<string | null>(null);
   // Sharing needs it kept first: something on the desk (or a name, for a new one).
   const share = async (): Promise<void> => {
-    if (!saved.current) return say('Put something on the desk first, then share it');
-    const to = await saved.current;
+    if (!saved.id) return say('Put something on the desk first, then share it');
+    const to = await saved.id;
     // A current picture for its card in Community.
     void refreshPicture();
     setShareId(to);
@@ -468,11 +519,29 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const fileSave = async (): Promise<void> => {
     if (!docNow.current) return say('Put something on the desk first');
     try {
-      const saved = await saveToFile(titleNow.current, docNow.current);
-      if (saved) say(`Saved ${saved}`);
+      const file = await saveToFile(titleNow.current, docNow.current);
+      if (file) say(`Saved ${file}`);
     } catch (e) {
       failed(e);
     }
+  };
+  const toFile = useRef(fileSave);
+  toFile.current = fileSave;
+  workspace.current = {
+    send,
+    make,
+    say,
+    tell: (title, message) => ask(title, message, [{ label: 'OK', kind: 'main' }]),
+    cantOpen: (why) => {
+      note(why);
+      leaving.current = true;
+      navigation.goBack();
+    },
+    cantSave: () =>
+      ask('Couldn’t save your last changes', 'There’s no room for them here. A file keeps them.', [
+        { label: 'Not now', kind: 'cancel' },
+        { label: 'Save to file', kind: 'main', onPress: () => void toFile.current() },
+      ]),
   };
   const isCircuit = (doc: unknown): boolean =>
     !!doc &&
@@ -490,6 +559,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         await freeName(typeof base === 'string' && base ? base : got.name.replace(/(\.breadboard)?\.json$/i, '')),
         got.doc,
       );
+      if (edited.current) await finish();
+      await saved.settled();
       leaving.current = true;
       navigation.replace('Workbench', { id: info.id, name: info.name });
     } catch (e) {
@@ -507,14 +578,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     }
   };
   const editDetails = async (): Promise<void> => {
-    if (!saved.current) return say('Put something on the desk first');
-    const to = await saved.current;
+    if (!saved.id) return say('Put something on the desk first');
+    const to = await saved.id;
     void refreshPicture();
     navigation.navigate('Edit', { id: to });
   };
   const duplicate = async (): Promise<void> => {
-    if (!saved.current) return say('Put something on the desk first');
-    const copy = await duplicateCircuit(await saved.current);
+    if (!saved.id) return say('Put something on the desk first');
+    const copy = await duplicateCircuit(await saved.id).catch(failed);
     if (copy) say(`Copied as ${copy.name}, in My circuits`);
   };
 
@@ -526,17 +597,17 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     setTitle(next);
     // A new one that's been named is kept, empty or not. An example being looked at takes the name
     // when it's kept.
-    if (!saved.current && fresh) saved.current = createCircuit(next).then((info) => info.id);
-    else void saved.current?.then((to) => updateCircuit(to, { name: next }));
+    if (!saved.id && fresh) saved.named(createCircuit(next).then((info) => info.id));
+    else void saved.id?.then((to) => updateCircuit(to, { name: next })).catch(failed);
   };
 
   const startFraming = async (): Promise<void> => {
-    if (!saved.current) return say('Put something on the desk first');
+    if (!saved.id) return say('Put something on the desk first');
     send({ type: 'cancel' });
     send({ type: 'deselect' });
     parts.current?.go(0);
     shutPanels();
-    const info = await getCircuit(await saved.current);
+    const info = await getCircuit(await saved.id);
     setFramed(!!info?.pictureCustom);
     setFraming(true);
   };
@@ -598,7 +669,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     switch (m.type) {
       case 'ready':
         deskSettings();
-        if (example !== undefined) send({ type: 'example', index: example });
+        // One of the user's own by now, though it may have been opened as an example.
+        if (saved.id) void saved.open();
+        else if (example !== undefined) send({ type: 'example', index: example });
         else if (remote)
           void getShared({ id: remote })
             .then((r) => {
@@ -607,12 +680,18 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               send({ type: 'load', doc: r.doc });
             })
             .catch(() => note('It couldn’t be opened. Are you online?'));
-        else if (id) void readCircuit(id).then((doc) => doc && send({ type: 'load', doc }));
         return;
       case 'loaded':
         docNow.current = m.doc;
-        if (keep && !saved.current) saved.current = keepExample(m.doc);
+        if (keep && !saved.id) void saved.changed(m.doc);
+        else void saved.loaded(m.doc, m.key as number | undefined, m.whole as boolean | undefined);
         if (route.params.frame) void startFraming();
+        return;
+      case 'unopened':
+        void saved.unopened(m.key as number, m.error as string);
+        return;
+      case 'finished':
+        finished.current();
         return;
       case 'bump': {
         edited.current = true;
@@ -624,8 +703,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       case 'doc': {
         const doc = m.doc;
         docNow.current = doc;
-        if (saved.current) void saved.current.then((to) => saveCircuit(to, doc));
-        else saved.current = keepExample(doc);
+        void saved.changed(doc, m.n as number | undefined);
         // In a browser, Back leaves at once, with no time to ask for a picture on the way out: it's
         // taken a moment after the circuit stops changing instead.
         if (Platform.OS === 'web') {
@@ -651,15 +729,20 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         return;
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
-        void saved.current?.then((to) =>
-          savePicture(to, m.jpeg as string, m.view === 'current').then(() => {
-            if (backAfterPicture.current) {
-              backAfterPicture.current = false;
-              leaving.current = true;
-              navigation.goBack();
-            }
-            return syncOnline(to);
-          }),
+        void saved.id?.then((to) =>
+          savePicture(to, m.jpeg as string, m.view === 'current')
+            // One the person framed is said when it's lost; the automatic one is taken again another time.
+            .catch(() => {
+              if (m.view === 'current') note('Couldn’t save the picture: there’s no room for it here');
+            })
+            .then(() => {
+              if (backAfterPicture.current) {
+                backAfterPicture.current = false;
+                leaving.current = true;
+                navigation.goBack();
+              }
+              return syncOnline(to);
+            }),
         );
         return;
       case 'toast':

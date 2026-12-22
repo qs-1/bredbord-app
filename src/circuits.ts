@@ -5,6 +5,11 @@
 //
 // The list (everything but the documents) is one small entry, read to draw the home screen; each
 // circuit's document and its picture are entries of their own, read only when wanted.
+//
+// Nobody loses a circuit: what's written over is always something the writer had seen (`over` in
+// saveCircuit), another version found there is kept as a copy first (keepTheirs), and the account's
+// copies are kept just as they come, so what a newer version of the app put in one stays in it. The
+// same rules as the website's src/app/circuits.ts.
 import AsyncStorage from './storage';
 import { importSiteCircuits } from './siteImport';
 import { boardsOf, partsOf, type BoardCount, type PartCounts } from './parts';
@@ -69,6 +74,29 @@ export function docHash(doc: unknown): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
   return `${(h >>> 0).toString(36)}.${text.length}`;
+}
+
+/** What changes in a part as the circuit runs: its switches, and what it writes in its memories. */
+const RUNNING = { state: undefined, data: undefined, eeprom: undefined };
+
+/**
+ * The same circuit in two stored texts, whatever it's called in each: a new name isn't another version.
+ * With `running`, what changes in it while it runs doesn't count either.
+ */
+function sameCircuit(a: string, b: string, running = false): boolean {
+  if (a === b) return true;
+  const [x, y] = [a, b].map((text) => {
+    let doc: { parts?: object[] } | null;
+    try {
+      doc = JSON.parse(text) as { parts?: object[] } | null;
+    } catch {
+      return null;
+    }
+    if (!doc || typeof doc !== 'object') return null;
+    const parts = running && Array.isArray(doc.parts) ? doc.parts.map((p) => ({ ...p, ...RUNNING })) : doc.parts;
+    return docHash({ ...doc, parts, name: undefined });
+  });
+  return x !== null && x === y;
 }
 
 const LIST = 'circuits/list';
@@ -190,10 +218,19 @@ async function change(id: string, patch: (c: CircuitInfo) => Partial<CircuitInfo
 export async function createCircuit(
   name: string,
   doc?: unknown,
-  extra: Partial<Pick<CircuitInfo, 'description' | 'tags' | 'remixOf'>> = {},
+  extra: Partial<Pick<CircuitInfo, 'description' | 'tags' | 'remixOf' | 'owner'>> = {},
 ): Promise<CircuitInfo> {
   const now = Date.now();
-  const info = upgrade({ id: newId(), name, created: now, changed: now, owner, ...extra, parts: partsOf(doc), boards: boardsOf(doc) });
+  const info = upgrade({
+    id: newId(),
+    name,
+    created: now,
+    changed: now,
+    owner,
+    ...extra,
+    parts: partsOf(doc),
+    boards: boardsOf(doc),
+  });
   if (doc !== undefined) await AsyncStorage.setItem(docKey(info.id), JSON.stringify(doc));
   await writeList([...(await all()), info]);
   return info;
@@ -210,10 +247,88 @@ export async function readCircuit(id: string): Promise<unknown | null> {
   }
 }
 
-export async function saveCircuit(id: string, doc: unknown): Promise<void> {
-  await AsyncStorage.setItem(docKey(id), JSON.stringify(doc));
-  await change(id, () => ({ changed: Date.now(), parts: partsOf(doc), boards: boardsOf(doc) }));
+// Writing a circuit takes a few steps with the phone's storage in between: looking at what's there,
+// writing the document, then its line in the list. One circuit at a time, so that the desk saving and a
+// newer version coming down from the account can't each do half of theirs over the other's.
+let writing: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = writing.catch(() => undefined).then(work);
+  writing = next;
+  return next;
 }
+
+/**
+ * The circuit for the desk, and the text it's stored as, to save over later: null for one that has
+ * never been saved (a new, empty circuit). Throws when it's there and can't be read.
+ */
+export function openCircuit(id: string): Promise<{ doc: unknown; text: string | null }> {
+  return inTurn(async () => {
+    const text = await AsyncStorage.getItem(docKey(id));
+    return { doc: text === null ? null : (JSON.parse(text) as unknown), text };
+  });
+}
+
+/**
+ * The desk's circuit changed: keeps it, and marks it to go up. `over` is the stored text the desk's
+ * changes were made to: if something else is there by now (another device's version that came down),
+ * that's kept as a copy first. Resolves to the text now stored, or null when the circuit isn't in the
+ * list any more. Throws when the phone wouldn't keep it.
+ */
+export function saveCircuit(id: string, doc: unknown, over: string | null): Promise<string | null> {
+  return inTurn(async () => {
+    const info = await getCircuit(id);
+    if (!info) return null;
+    const text = JSON.stringify(doc);
+    const there = await AsyncStorage.getItem(docKey(id));
+    const mine = there === null || (over !== null && sameCircuit(there, over)) || sameCircuit(there, text);
+    if (!mine) await keepTheirs(info.name, JSON.parse(there), info.owner);
+    await AsyncStorage.setItem(docKey(id), text);
+    await change(id, () => ({ changed: Date.now(), parts: partsOf(doc), boards: boardsOf(doc) }));
+    return text;
+  });
+}
+
+/** Called with the copy's name when another version of a circuit was kept as a copy. */
+let onKeptTheirs: (name: string) => void = () => undefined;
+export const whenKeptAsCopy = (fn: (name: string) => void): void => void (onKeptTheirs = fn);
+
+/**
+ * Another device's version of a circuit, kept beside it as a private copy before it's written over:
+ * just as it is, even if this version of the app can't open it. Throws when the phone wouldn't keep it,
+ * and then it mustn't be written over.
+ */
+export async function keepTheirs(title: string, raw: unknown, whose: string | null): Promise<void> {
+  if (raw === null || raw === undefined) return;
+  // A circuit running on two devices writes its memories on both, over and over. The copy already made
+  // of it takes the newest, rather than another being made each time.
+  const text = JSON.stringify(raw);
+  const list = await all();
+  for (const c of list) {
+    if (c.owner !== whose || !c.name.startsWith(`${title} (other device`)) continue;
+    const there = await AsyncStorage.getItem(docKey(c.id));
+    if (there === null || !sameCircuit(there, text, true)) continue;
+    await AsyncStorage.setItem(docKey(c.id), JSON.stringify({ ...(raw as object), name: c.name }));
+    await change(c.id, () => ({ changed: Date.now() }));
+    return;
+  }
+  const taken = new Set(list.map((c) => c.name));
+  let name = `${title} (other device)`;
+  for (let n = 2; taken.has(name); n++) name = `${title} (other device ${n})`;
+  await createCircuit(name, typeof raw === 'object' ? { ...raw, name } : raw, { owner: whose });
+  onKeptTheirs(name);
+}
+
+// ---------- On the desk ----------
+
+/** The circuits on a desk now, and what to call when the account's newer version takes one's place. */
+const desks = new Map<string, () => void>();
+export function holdOnDesk(id: string, replaced: () => void): () => void {
+  desks.set(id, replaced);
+  return () => {
+    if (desks.get(id) === replaced) desks.delete(id);
+  };
+}
+export const isOnDesk = (id: string): boolean => desks.has(id);
 
 /** Title, description, tags or who can open it. */
 export async function updateCircuit(
@@ -313,9 +428,7 @@ export async function listBin(): Promise<Binned[]> {
     await AsyncStorage.multiRemove(old.flatMap((b) => [docKey(b.info.id), pictureKey(b.info.id)]));
     await writeBin(all.filter((b) => b.deleted >= cutoff));
   }
-  return (binCache ?? [])
-    .filter((b) => b.info.owner === owner)
-    .sort((a, b) => b.deleted - a.deleted);
+  return (binCache ?? []).filter((b) => b.info.owner === owner).sort((a, b) => b.deleted - a.deleted);
 }
 
 /**
@@ -410,9 +523,14 @@ export async function forgetAccount(account: string): Promise<void> {
 /** Deleted on another phone: gone from here too, quietly. */
 export const dropDeletedElsewhere = dropCircuit;
 
-/** A circuit as the account has it, new to this phone (`id` null) or newer than the phone's copy. */
-export async function fromAccount(
-  id: string | null,
+/**
+ * A circuit as the account has it: new to this phone (`here` null), or its row is newer than the phone's
+ * copy, which was `here` when the account was asked. Changed or deleted here since then, it's left as it
+ * is, for the push to sort out. When only its row is newer (someone liked it, or it got a new title), the
+ * document isn't touched; when the circuit is, a desk that has it open hears.
+ */
+export function fromAccount(
+  here: CircuitInfo | null,
   data: Pick<
     CircuitInfo,
     | 'name'
@@ -432,21 +550,32 @@ export async function fromAccount(
     changed: number;
   },
 ): Promise<void> {
-  const { doc, picture, ...info } = data;
-  const target = id ?? newId();
-  await AsyncStorage.setItem(docKey(target), JSON.stringify(doc));
-  if (picture) await AsyncStorage.setItem(pictureKey(target), picture);
-  const stamp = picture ? Date.now() : 0;
-  const list = await all();
-  const here = list.find((c) => c.id === target);
-  const next: CircuitInfo = {
-    ...(here ?? upgrade({ id: target, name: info.name })),
-    ...info,
-    parts: partsOf(doc),
-    boards: boardsOf(doc),
-    picture: picture ? stamp : (here?.picture ?? 0),
-    pictureUp: picture ? stamp : (here?.pictureUp ?? 0),
-    dirty: false,
-  };
-  await writeList(here ? list.map((c) => (c.id === target ? next : c)) : [...list, next]);
+  return inTurn(async () => {
+    const { doc, picture, ...info } = data;
+    const now = here && (await getCircuit(here.id));
+    if (here && (!now || now.dirty || now.rev !== here.rev)) return;
+    if (!here && (await all()).some((c) => c.remote?.id === info.remote?.id)) return;
+    const same = !!now && now.base !== undefined && now.base === info.base;
+    const target = here?.id ?? newId();
+    if (!same) await AsyncStorage.setItem(docKey(target), JSON.stringify(doc));
+    if (picture) {
+      await AsyncStorage.setItem(pictureKey(target), picture);
+      pictures.set(target, picture);
+    }
+    const stamp = picture ? Date.now() : 0;
+    const list = await all();
+    const was = list.find((c) => c.id === target);
+    // Renamed, shared or deleted while that was being written: what the person did stands, and goes up.
+    if (here && was?.rev !== here.rev) return void (!same && desks.get(target)?.());
+    const next: CircuitInfo = {
+      ...(was ?? upgrade({ id: target, name: info.name })),
+      ...info,
+      ...(same ? { created: now.created, changed: now.changed } : { parts: partsOf(doc), boards: boardsOf(doc) }),
+      picture: picture ? stamp : (was?.picture ?? 0),
+      pictureUp: picture ? stamp : (was?.pictureUp ?? 0),
+      dirty: false,
+    };
+    await writeList(was ? list.map((c) => (c.id === target ? next : c)) : [...list, next]);
+    if (!same) desks.get(target)?.();
+  });
 }
