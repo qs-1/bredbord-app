@@ -2,6 +2,14 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.3.6
+
+- Tidy wires run in straight lanes, turn corners together and cross each other low
+- Wires go round the legs of parts, and never over them
+- The other wires keep still while you drag a bend of a wire
+- Graphics and Wires are in the simulator's ⋯ menu too
+- Hide wires hides their metal ends too, and leaves the dots in the holes
+
 ## 0.3.5
 
 - Installs on phones that run 32-bit Android
