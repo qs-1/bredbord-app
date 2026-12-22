@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
-import { getAccount, useAccount } from '../account';
+import { getAccount, useAccount, idOf } from '../account';
 import {
   circuitNow,
   createCircuit,
@@ -323,7 +323,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       return;
     }
     // One of the user's own, opened from Community, a profile or a link: the one on this phone, if it's here.
-    const me = getAccount().session?.user.id;
+    const me = idOf(getAccount());
     const here = !id && remoteId ? await localOf(remoteId) : null;
     const localId = id ?? (here && here.remote?.owner === me ? here.id : undefined);
     if (!localId && (remoteId || code)) {
@@ -365,7 +365,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     setBoards(boardsOf(d));
     await originalOf(info.remixOf, !!info.remixOf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, example, remoteId, code, navigation, originalOf, account.session?.user.id]);
+  }, [id, example, remoteId, code, navigation, originalOf, idOf(account)]);
 
   useEffect(() => {
     void load();
@@ -408,7 +408,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     );
   const own = c.info;
   const shared = c.remote;
-  const mine = !!shared && shared.owner === account.session?.user.id;
+  const mine = !!shared && shared.owner === idOf(account);
 
   /** Runs `then` once signed in with a name, asking first if need be. */
   const withAccount = (title: string, then: () => void): void => {

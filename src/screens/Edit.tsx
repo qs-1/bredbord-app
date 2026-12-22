@@ -54,7 +54,12 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
 
   const auto = info ? autoTags(info.parts) : [];
   const startTags = info ? (info.tags ?? auto) : [];
-  const changed = !!info && (name !== info.name || description !== info.description || !same(tags, startTags));
+  /** The tags with the one still being typed, if it's new. */
+  const withTyped = (): string[] => {
+    const t = (adding ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return t && !tags.some((x) => x.toLowerCase() === t.toLowerCase()) ? [...tags, t] : tags;
+  };
+  const changed = !!info && (name !== info.name || description !== info.description || !same(withTyped(), startTags));
 
   const cancel = (): void => {
     if (!changed) return navigation.goBack();
@@ -75,18 +80,18 @@ export function Edit({ navigation, route }: NativeStackScreenProps<Screens, 'Edi
   const save = async (): Promise<void> => {
     if (!info) return;
     const title = name.trim() || info.name;
+    const all = withTyped();
     // Tags left as worked out stay "worked out", so they follow the parts as the circuit changes.
     await updateCircuit(info.id, {
       name: title,
       description: description.trim(),
-      tags: same(tags, auto) ? null : tags,
+      tags: same(all, auto) ? null : all,
     });
     navigation.goBack();
   };
 
   const addTag = (): void => {
-    const t = (adding ?? '').trim().replace(/\s+/g, ' ').slice(0, 24);
-    if (t && !tags.some((x) => x.toLowerCase() === t.toLowerCase())) setTags([...tags, t]);
+    setTags(withTyped());
     setAdding(null);
   };
 

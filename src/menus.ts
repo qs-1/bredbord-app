@@ -6,15 +6,8 @@ import * as Clipboard from 'expo-clipboard';
 import { alert, note } from './dialog';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { Screens } from '../App';
-import { getAccount } from './account';
-import {
-  BIN_DAYS,
-  deleteForever,
-  duplicateCircuit,
-  localOf,
-  restoreCircuit,
-  type CircuitInfo,
-} from './circuits';
+import { getAccount, idOf } from './account';
+import { BIN_DAYS, deleteForever, duplicateCircuit, localOf, restoreCircuit, type CircuitInfo } from './circuits';
 import { syncNow } from './sync';
 import { keepMine, remixShared, removeCircuit, report } from './community';
 import { linkFor, type RemoteCircuit } from './supabase';
@@ -119,12 +112,11 @@ async function openAndNavigate(load: () => Promise<CircuitInfo>, nav: Nav): Prom
   }
 }
 
-export const remixAndOpen = (r: RemoteCircuit, nav: Nav): Promise<void> =>
-  openAndNavigate(() => remixShared(r), nav);
+export const remixAndOpen = (r: RemoteCircuit, nav: Nav): Promise<void> => openAndNavigate(() => remixShared(r), nav);
 
 /** A shared circuit's card: the user's own gets their own menu (when it's on this phone). */
 export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, share: OpenShare): Promise<MenuItem[]> {
-  const mine = r.owner === getAccount().session?.user.id;
+  const mine = r.owner === idOf(getAccount());
   const here = mine ? await localOf(r.id) : null;
   if (here) return mineMenu(here, nav, share);
   const copy: MenuItem = {
@@ -135,11 +127,7 @@ export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, 
         toast(r.visibility === 'public' ? 'Public link copied' : 'Private link copied'),
       ),
   };
-  if (mine)
-    return [
-      { label: 'Edit', icon: 'edit', onPress: () => void openAndNavigate(() => keepMine(r), nav) },
-      copy,
-    ];
+  if (mine) return [{ label: 'Edit', icon: 'edit', onPress: () => void openAndNavigate(() => keepMine(r), nav) }, copy];
   return [
     { label: 'Remix', icon: 'remix', onPress: () => void remixAndOpen(r, nav) },
     copy,
