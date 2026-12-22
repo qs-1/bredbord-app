@@ -17,7 +17,13 @@ echo "$LINEAGE" | base64 -d > "$keys/lineage.bin"
 new=$(keytool -list -v -keystore "$keys/release.jks" -storepass:env PASSWORD | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
 old=$(keytool -list -v -keystore "$debug" -storepass android | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
 goes_by() { # goes_by <min sdk> <max sdk> <certificate>
-  "$tools/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$2" --print-certs "$apk" | tee /dev/stderr | grep -q "SHA-256 digest: $3"
+  local said
+  said=$("$tools/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$2" --print-certs "$apk")
+  if ! grep -q "SHA-256 digest: $3" <<< "$said"; then
+    echo "Android API $1 to $2 would go by another key:"
+    echo "$said"
+    exit 1
+  fi
 }
 goes_by 24 27 "$old"
 goes_by 28 32 "$new"
