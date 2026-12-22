@@ -13,4 +13,13 @@ echo "$LINEAGE" | base64 -d > "$keys/lineage.bin"
 "$tools/apksigner" sign --lineage "$keys/lineage.bin" --rotation-min-sdk-version 28 \
   --ks "$debug" --ks-pass pass:android \
   --next-signer --ks "$keys/release.jks" --ks-pass env:PASSWORD "$apk"
-"$tools/apksigner" verify --verbose --print-certs "$apk"
+# Whose key each phone goes by: Android 9 to 12 read one kind of handover, 13 and later another.
+new=$(keytool -list -v -keystore "$keys/release.jks" -storepass:env PASSWORD | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+old=$(keytool -list -v -keystore "$debug" -storepass android | sed -n 's/.*SHA256: //p' | tr -d ':' | tr 'A-F' 'a-f')
+goes_by() { # goes_by <min sdk> <max sdk> <certificate>
+  "$tools/apksigner" verify --min-sdk-version "$1" --max-sdk-version "$2" --print-certs "$apk" | tee /dev/stderr | grep -q "SHA-256 digest: $3"
+}
+goes_by 24 27 "$old"
+goes_by 28 32 "$new"
+goes_by 33 36 "$new"
+echo "Signed: the old key up to Android 8, the new one from Android 9"

@@ -1,6 +1,7 @@
-# Installs the last version that was signed only with the old debug key on an emulated phone, puts circuits
-# in it, and updates it to this one, signed with Bredbord's own key as a release is: the circuits have to be
-# there afterwards. For pull requests that touch how the app is built or signed, and by hand.
+# Installs 0.3.6, signed with the old debug key, on an emulated phone, puts a circuit in it, and updates it to
+# this version, signed with a new key that takes over as a release's does: the circuit has to be there
+# afterwards. The new key is made here and thrown away; the real one is only ever in the Release workflow.
+# For pull requests that touch how the app is built or signed, and by hand.
 
 name: Update test
 
@@ -22,8 +23,6 @@ concurrency:
 
 jobs:
   build:
-    # The key is a secret, which pull requests from forks don't get.
-    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -48,6 +47,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
+      - if: matrix.name == 'new'
+        run: grep -qx 'AsyncStorage_db_size_in_MB=200' android/gradle.properties
       - run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
         working-directory: android
       - run: |
@@ -67,24 +68,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android 14, which takes the new key, and Android 8, which goes on with the old one.
+        # Android 14, and Android 11, which reads an older kind of handover: both take the new key. Android 8
+        # goes on with the old one.
         include:
           - api: 34
             target: google_apis
+          - api: 30
+            target: google_apis
           - api: 26
-            target: default
+            target: google_apis
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v5
         with:
           path: apk
           merge-multiple: true
-      - name: Sign as a release is
-        env:
-          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
-          LINEAGE: ${{ secrets.RELEASE_LINEAGE }}
-          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+      - name: Sign as a release is, with a key made for this
         run: |
+          export PASSWORD=only-for-this-test
+          keytool -genkeypair -keystore new.jks -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 \
+            -validity 30 -dname CN=Test -storepass "$PASSWORD"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1)
+          "$tools/apksigner" rotate --out lineage.bin --old-signer --ks apk/new.keystore --ks-pass pass:android \
+            --new-signer --ks new.jks --ks-pass env:PASSWORD
+          export KEYSTORE=$(base64 -w0 new.jks) LINEAGE=$(base64 -w0 lineage.bin)
           cp apk/new.apk apk/new-old-key.apk
           .github/scripts/sign.sh apk/new.apk apk/new.keystore
       - name: Let the emulator use the machine's virtualisation
@@ -92,7 +99,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}

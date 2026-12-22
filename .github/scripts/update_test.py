@@ -33,8 +33,18 @@ def until(what, test, seconds):
         if got := test():
             return got
         time.sleep(2)
-    screen("stuck")
-    raise SystemExit(f"Waited {seconds} s for {what}")
+    fail(f"Waited {seconds} s for {what}")
+
+
+def crashes():
+    """What the app's crashes said, from the phone's log."""
+    return adb("logcat", "-d", "-b", "crash", check=False).strip()
+
+
+def fail(why):
+    screen("failed")
+    print(crashes()[-6000:])
+    raise SystemExit(why)
 
 
 def screen(name):
@@ -61,11 +71,17 @@ def read():
         return dict(db.execute("select key, value from catalystLocalStorage"))
 
 
-def write(rows, without=()):
+def write(rows, without=""):
     read()
     with sqlite3.connect("store.db") as db:
-        db.executemany("insert or replace into catalystLocalStorage values (?, ?)", rows.items())
-        db.executemany("delete from catalystLocalStorage where key = ?", [(k,) for k in without])
+        if without:
+            db.execute("delete from catalystLocalStorage where key like ?", (without + "%",))
+    db.close()
+    db = sqlite3.connect("store.db")
+    # No room left over from what was taken out: anything new has to make the file bigger.
+    db.execute("vacuum")
+    db.executemany("insert or replace into catalystLocalStorage values (?, ?)", rows.items())
+    db.commit()
     db.close()
     db = sqlite3.connect("store.db")
     db.execute("pragma wal_checkpoint(truncate)")
@@ -75,17 +91,25 @@ def write(rows, without=()):
     shell(f"cat /data/local/tmp/store.db > {DB} && rm -f {DB}-wal {DB}-shm {DB}-journal")
 
 
+def look():
+    """What's on the screen, as Android describes it."""
+    shell("uiautomator dump /sdcard/ui.xml", check=False)
+    return shell("cat /sdcard/ui.xml", check=False)
+
+
 def tap(text):
     def find():
-        shell("uiautomator dump /sdcard/ui.xml", check=False)
-        ui = shell("cat /sdcard/ui.xml", check=False)
-        for node in re.findall(r"<node [^>]*>", ui):
+        near = None
+        for node in re.findall(r"<node [^>]*>", look()):
             said = re.findall(r'(?:text|content-desc)="([^"]*)"', node)
             box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
-            if box and any(text in s for s in said):
-                x0, y0, x1, y1 = map(int, box.groups())
+            if not box or not any(text in s for s in said):
+                continue
+            x0, y0, x1, y1 = map(int, box.groups())
+            near = near or ((x0 + x1) // 2, (y0 + y1) // 2)
+            if text in said:
                 return (x0 + x1) // 2, (y0 + y1) // 2
-        return None
+        return near
 
     x, y = until(f"“{text}” on the screen", find, 90)
     shell(f"input tap {x} {y}")
@@ -101,14 +125,20 @@ info = {"id": "kept", "name": NAME, "description": "", "tags": None, "visibility
 mine = {"circuits/list": json.dumps([info]), "circuits/doc/kept": json.dumps(doc)}
 # Twice what Android's storage used to hold.
 ballast = {f"ballast/{i}": "x" * 1_000_000 for i in range(12)}
+# The app makes its examples' pictures again if they aren't there: what it writes itself, past that limit.
+MADE = "examples/"
 
 adb("root")
 adb("wait-for-device")
+# The emulator's own apps can be slow enough on GitHub's machines to be called stuck, over ours.
+shell("settings put global hide_error_dialogs 1")
 print("Old version:", adb("install", "apk/old.apk").strip())
 start()
 until("the old version's storage", lambda: "No such" not in shell(f"ls {DB}", check=False), 90)
 time.sleep(10)
 stop()
+if APP in crashes():
+    fail("the old version crashes by itself")
 write(mine)
 start()
 time.sleep(12)
@@ -120,7 +150,7 @@ assert read()["circuits/doc/kept"] == mine["circuits/doc/kept"], "the old versio
 print("Update:", adb("install", "-r", "apk/new.apk").strip())
 version = shell(f"dumpsys package {APP}")
 print(re.search(r"versionName=\S+", version).group(), re.findall(r"signatures.*", version)[:2])
-write(ballast, without=["update"])
+write(ballast, without=MADE)
 adb("logcat", "-c")
 start()
 time.sleep(15)
@@ -132,19 +162,30 @@ for key in ("circuits/doc/kept",):
     assert json.loads(after[key]) == json.loads(mine[key]), f"{key} changed"
 assert any(c["id"] == "kept" for c in json.loads(after["circuits/list"])), "it's gone from My circuits"
 
-# Open it, on the desk, with storage past the old limit.
+# Open it, on the desk.
 tap(NAME)
-time.sleep(20)
+tap("Edit")
+time.sleep(25)
 screen("3-desk")
-log = adb("logcat", "-d")
+if API >= 30:
+    # Android 8's browser is too old for the desk, on an emulator that never updates it.
+    until("the desk", lambda: "Power on" in look(), 60)
+    until("something new past 6 MB", lambda: any(k.startswith(MADE) and len(v) > 5000 for k, v in read().items()), 150)
 stop()
-assert "database or disk is full" not in log, "storage is still small"
-assert not re.search(r"FATAL EXCEPTION.*\n.*" + re.escape(APP), log), "it crashed"
+log = adb("logcat", "-d")
+if "database or disk is full" in log:
+    fail("storage is still small")
+if APP in crashes():
+    fail("it crashed")
 left = read()
 assert all(k in left for k in ballast), "storage was cut short"
+assert json.loads(left["circuits/doc/kept"]) == doc, "opening it changed it"
 
 # From here on: a fake signed with the public key. Android 9 and later refuse it.
 fake = adb("install", "-r", "apk/new-old-key.apk", check=False)
 print("Signed with the old key only:", fake.strip()[:200])
-assert ("Success" not in fake) == (API >= 28), "the wrong answer to the old key"
+if API >= 28:
+    assert "INSTALL_FAILED_UPDATE_INCOMPATIBLE" in fake, "the old key alone was taken"
+else:
+    assert "Success" in fake, "a phone that goes by the old key refused it"
 print("All kept.")
