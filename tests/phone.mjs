@@ -66,7 +66,7 @@ export async function newPhone(account = new Account()) {
   // Following the account starts by itself, and syncs once.
   await circuits.listCircuits();
   await sync.syncNow();
-  return { ...p, circuits, sync, DeskKeep };
+  return { ...p, circuits, sync, DeskKeep, from };
 }
 
 /** The phone's storage. `full` makes it refuse what's written. */
@@ -84,6 +84,9 @@ class Storage {
     if (this.full) throw new Error('database or disk is full');
     this.items.set(k, v);
   }
+  async multiSet(pairs) {
+    for (const [k, v] of pairs) await this.setItem(k, v);
+  }
   async multiRemove(keys) {
     for (const k of keys) this.items.delete(k);
   }
@@ -95,9 +98,14 @@ export class Account {
   clock = 0;
   /** Runs while a circuit's document is on its way down. */
   whileFetching = async () => undefined;
+  /** Runs while a picture is on its way up. */
+  whileUploading = async () => undefined;
   storage = {
-    from: () => ({ upload: async () => ({ error: null }), remove: async () => ({}) }),
+    from: () => ({ upload: async () => (await this.whileUploading(), { error: null }), remove: async () => ({}) }),
   };
+  /** Whether the sign-in still holds. Without it the account answers with the public circuits only. */
+  signedIn = true;
+  auth = { getSession: async () => ({ data: { session: this.signedIn ? { user: { id: 'me' } } : null } }) };
 
   stamp() {
     return new Date(Date.UTC(2026, 11, 1) + ++this.clock * 1000).toISOString();
@@ -176,7 +184,8 @@ class Query {
   }
   async run() {
     const { account } = this;
-    const hit = account.rows.filter((r) => this.filters.every(([k, v]) => r[k] === v));
+    const seen = account.signedIn ? account.rows : account.rows.filter((r) => r.visibility === 'public');
+    const hit = seen.filter((r) => this.filters.every(([k, v]) => r[k] === v));
     if (this.op === 'update') for (const r of hit) account.change(r, this.body.doc ?? r.doc, this.body);
     if (this.op === 'insert') hit.push(account.add(this.body.doc, this.body));
     if (this.op === 'delete') account.rows = account.rows.filter((r) => !hit.includes(r));

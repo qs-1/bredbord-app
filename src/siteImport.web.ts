@@ -101,6 +101,25 @@ function toPhone(s: SiteInfo, hasPicture: boolean): CircuitInfo {
   };
 }
 
+/** A copy on its own: nobody else's to see, and not yet in the account. */
+const ALONE = {
+  visibility: 'me',
+  remote: null,
+  synced: null,
+  base: undefined,
+  pictureUp: 0,
+  dirty: true,
+} as const satisfies Partial<CircuitInfo>;
+
+/** A stored circuit's text with another name in it, or as it is if it can't be read. */
+function renamed(text: string, name: string): string {
+  try {
+    return JSON.stringify({ ...(JSON.parse(text) as object), name });
+  } catch {
+    return text;
+  }
+}
+
 async function run(): Promise<void> {
   const list = readLocal<SiteInfo[]>(SITE_LIST, []).filter((c) => c && typeof c.id === 'string');
   const bin = readLocal<{ info: SiteInfo; deleted: number }[]>(SITE_BIN, []).filter(
@@ -122,11 +141,26 @@ async function run(): Promise<void> {
   for (const s of take) {
     const doc = localStorage.getItem(siteDoc(s.id));
     if (!doc) continue;
-    writes.push([docKey(s.id), doc]);
     const picture = pictures.get(s.id);
+    const here = byId.get(s.id);
+    const last = seen[s.id];
+    seen[s.id] = s.changed ?? 0;
+    // Changed on this side too since it was brought in, and not in the account: both are kept.
+    if (here?.dirty && here.changed !== last) {
+      const text = await AsyncStorage.getItem(docKey(s.id));
+      if (text === doc) continue;
+      if (text !== null) {
+        const id = `${s.id}-${(s.changed ?? 0).toString(36)}`;
+        const name = `${s.name} (other device)`;
+        writes.push([docKey(id), renamed(doc, name)]);
+        if (picture) writes.push([pictureKey(id), picture]);
+        byId.set(id, { ...toPhone(s, !!picture), id, name, ...ALONE });
+        continue;
+      }
+    }
+    writes.push([docKey(s.id), doc]);
     if (picture) writes.push([pictureKey(s.id), picture]);
     byId.set(s.id, toPhone(s, !!picture));
-    seen[s.id] = s.changed ?? 0;
   }
 
   const phoneBin = await readStore<Binned[]>(BIN, []);

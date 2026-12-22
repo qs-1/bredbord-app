@@ -310,3 +310,99 @@ test('an example becomes a circuit with its first change, and one circuit only',
   assert.deepEqual(wires(t.desk.doc), ['w1', 'a', 'b']);
   t.close();
 });
+
+const JPEG = 'data:image/jpeg;base64,AAAA';
+
+test('a picture taken on the way out doesn’t send the phone’s older circuit over a newer one', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.circuits.savePicture(t.info.id, JPEG);
+  await t.phone.sync.push(t.info.id);
+  assert.deepEqual(wires(t.row.doc), ['w1', 'laptop1']);
+  await t.phone.sync.syncNow();
+  assert.deepEqual(await t.stored(), ['w1', 'laptop1']);
+  assert.equal(await t.copy(), undefined);
+});
+
+test('a change made elsewhere while the picture goes up still comes down', async () => {
+  const t = await open();
+  t.draw('phone1');
+  t.send();
+  await t.talk();
+  await t.phone.circuits.savePicture(t.info.id, JPEG);
+  t.account.whileUploading = async () => {
+    t.account.whileUploading = async () => undefined;
+    t.account.change(t.row, board('w1', 'laptop1'));
+  };
+  await t.phone.sync.push(t.info.id);
+  assert.deepEqual(wires(t.row.doc), ['w1', 'laptop1']);
+  await t.phone.sync.syncNow();
+  assert.deepEqual(await t.stored(), ['w1', 'laptop1']);
+});
+
+test('a picture framed on the phone goes up by itself, and a newer circuit doesn’t take its place', async () => {
+  const t = await open();
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.circuits.savePicture(t.info.id, JPEG, true);
+  await t.phone.sync.syncNow();
+  assert.deepEqual(await t.stored(), ['w1', 'laptop1']);
+  assert.equal(t.row.picture_custom, true);
+  assert.equal(await t.phone.circuits.readPicture(t.info.id), JPEG);
+  const info = await t.phone.circuits.getCircuit(t.info.id);
+  assert.equal(info.pictureUp, info.picture);
+});
+
+test('a desk under another one still hears of a newer version', async () => {
+  const t = await open();
+  const heard = [];
+  const release = t.phone.circuits.holdOnDesk(t.info.id, () => heard.push('second'));
+  release();
+  assert.equal(t.phone.circuits.isOnDesk(t.info.id), true);
+  t.account.change(t.row, board('w1', 'laptop1'));
+  await t.phone.sync.syncNow();
+  await t.keep.settled();
+  await t.talk();
+  assert.deepEqual(wires(t.desk.doc), ['w1', 'laptop1']);
+  assert.deepEqual(heard, []);
+});
+
+test('with the sign-in run out, nothing is taken for deleted', async () => {
+  const account = new Account();
+  account.add(board('w1'));
+  const phone = await newPhone(account);
+  account.signedIn = false;
+  await phone.sync.syncNow();
+  assert.equal((await phone.circuits.listCircuits()).length, 1);
+});
+
+test('a circuit changed on both sides of one browser is kept twice', async () => {
+  const phone = await newPhone();
+  const site = new Map();
+  globalThis.localStorage = { getItem: (k) => site.get(k) ?? null };
+  const run = async (n) =>
+    (await import(new URL(`../src/siteImport.web.ts?phone=${n}`, import.meta.url))).importSiteCircuits();
+  const onSite = (changed, doc) => {
+    site.set('breadboard-sim/circuits', JSON.stringify([{ id: 'x', name: 'Mine', changed, dirty: true }]));
+    site.set('breadboard-sim/circuit/x', JSON.stringify(doc));
+  };
+  const read = (k) => JSON.parse(phone.storage.items.get(k));
+  // Each start of the page is a module of its own.
+  const n = globalThis.phones.findIndex((p) => p.storage === phone.storage);
+  const again = () => {
+    globalThis.phones.push(globalThis.phones[n]);
+    return globalThis.phones.length - 1;
+  };
+  onSite(1, board('w1'));
+  await run(again());
+  const list = read('circuits/list');
+  phone.storage.items.set('circuits/list', JSON.stringify([{ ...list[0], changed: 5, dirty: true }]));
+  phone.storage.items.set('circuits/doc/x', JSON.stringify(board('w1', 'phone1')));
+  onSite(9, board('w1', 'site1'));
+  await run(again());
+  assert.deepEqual(wires(read('circuits/doc/x')), ['w1', 'phone1']);
+  const copy = read('circuits/list').find((c) => c.id !== 'x');
+  assert.equal(copy.name, 'Mine (other device)');
+  assert.deepEqual(wires(read(`circuits/doc/${copy.id}`)), ['w1', 'site1']);
+  await run(again());
+  assert.equal(read('circuits/list').length, 2);
+});
