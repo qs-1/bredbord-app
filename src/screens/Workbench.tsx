@@ -748,6 +748,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       case 'toast':
         // The desk's own messages ("No hole for the other leg there") show on the desk, at the top.
         return say(m.text as string);
+      case 'slow': {
+        const { graphics, graphicsPicked } = getSettings();
+        if (graphicsPicked || graphics === 'low') return;
+        setSetting('graphics', 'low');
+        return say('Graphics are on Low now, to keep up. Settings has High.');
+      }
     }
   };
 

@@ -5,6 +5,7 @@ The Release workflow puts a version's section on its GitHub release, so add one 
 ## 0.4.0
 
 - The desk looks real: soft shadows, shiny plastic and metal, and LEDs that light what's round them
+- A phone that can't keep up moves itself to Low graphics, once, unless you've picked
 - Hints when a circuit does nothing: an LED in backwards, a wire one hole off, a rail with no power
 - A circuit changed on another device while it's open here is kept as a copy, never lost
 - Says so when the phone is too full to save a circuit, and offers to save it as a file

@@ -5,6 +5,8 @@ import AsyncStorage from './storage';
 
 export interface Settings {
   graphics: 'high' | 'low';
+  /** Someone picked the graphics, or the phone already moved itself to Low once: they're left alone. */
+  graphicsPicked: boolean;
   /** How wires are laid out: side by side in bundles (tidy) or each on its own, as before (classic). */
   wires: 'tidy' | 'classic';
   vibrate: boolean;
@@ -21,6 +23,7 @@ export interface Settings {
 
 const DEFAULTS: Settings = {
   graphics: 'high',
+  graphicsPicked: false,
   wires: 'tidy',
   vibrate: true,
   keepAwake: true,
@@ -48,6 +51,7 @@ export function getSettings(): Settings {
 
 export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
   current = { ...current, [key]: value };
+  if (key === 'graphics') current.graphicsPicked = true;
   listeners.forEach((fn) => fn(current));
   void loaded.then(() => AsyncStorage.setItem(KEY, JSON.stringify(current)));
 }
