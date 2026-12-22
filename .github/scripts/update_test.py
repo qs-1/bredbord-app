@@ -71,17 +71,14 @@ def read():
         return dict(db.execute("select key, value from catalystLocalStorage"))
 
 
-def write(rows, without=""):
+def write(rows):
     read()
     with sqlite3.connect("store.db") as db:
-        if without:
-            db.execute("delete from catalystLocalStorage where key like ?", (without + "%",))
+        db.executemany("insert or replace into catalystLocalStorage values (?, ?)", rows.items())
     db.close()
     db = sqlite3.connect("store.db")
-    # No room left over from what was taken out: anything new has to make the file bigger.
+    # No room to spare: anything new has to make the file bigger.
     db.execute("vacuum")
-    db.executemany("insert or replace into catalystLocalStorage values (?, ?)", rows.items())
-    db.commit()
     db.close()
     db = sqlite3.connect("store.db")
     db.execute("pragma wal_checkpoint(truncate)")
@@ -118,15 +115,15 @@ def tap(text):
 
 doc = {"version": 1, "name": NAME, "boards": [{"id": "b1", "type": "bb830", "x": 0, "z": 0}],
        "wires": [{"id": "w1", "a": {"board": "b1", "hole": "a10"}, "b": {"board": "b1", "hole": "a20"}, "color": "red"}],
-       "parts": [], "nextId": 3}
+       "parts": [], "nextId": 3,
+       # Big enough that the app's own copy of it only fits past the old limit.
+       "spare": "x" * 1_000_000}
 info = {"id": "kept", "name": NAME, "description": "", "tags": None, "visibility": "me", "remixOf": None,
         "remote": None, "parts": {}, "created": 1766400000000, "changed": 1766400000000, "picture": 0,
         "pictureCustom": False, "owner": None, "dirty": False, "rev": 1, "synced": None, "pictureUp": 0}
 mine = {"circuits/list": json.dumps([info]), "circuits/doc/kept": json.dumps(doc)}
 # Twice what Android's storage used to hold.
 ballast = {f"ballast/{i}": "x" * 1_000_000 for i in range(12)}
-# The app makes its examples' pictures again if they aren't there: what it writes itself, past that limit.
-MADE = "examples/"
 
 adb("root")
 adb("wait-for-device")
@@ -150,8 +147,8 @@ assert read()["circuits/doc/kept"] == mine["circuits/doc/kept"], "the old versio
 print("Update:", adb("install", "-r", "apk/new.apk").strip())
 version = shell(f"dumpsys package {APP}")
 print(re.search(r"versionName=\S+", version).group(), re.findall(r"signatures.*", version)[:2])
-write(ballast, without=MADE)
-adb("logcat", "-c")
+write(ballast)
+adb("logcat", "-c", check=False)
 start()
 time.sleep(15)
 tap("My circuits")
@@ -162,7 +159,17 @@ for key in ("circuits/doc/kept",):
     assert json.loads(after[key]) == json.loads(mine[key]), f"{key} changed"
 assert any(c["id"] == "kept" for c in json.loads(after["circuits/list"])), "it's gone from My circuits"
 
+# A copy, made by the app: more than the old limit had room for.
+tap(NAME)
+tap("More")
+tap("Duplicate")
+until("the copy", lambda: sum(k.startswith("circuits/doc/") and len(v) > 1_000_000 for k, v in read().items()) == 2, 60)
+stop()
+
 # Open it, on the desk.
+start()
+time.sleep(12)
+tap("My circuits")
 tap(NAME)
 tap("Edit")
 time.sleep(25)
@@ -170,9 +177,9 @@ screen("3-desk")
 if API >= 30:
     # Android 8's browser is too old for the desk, on an emulator that never updates it.
     until("the desk", lambda: "Power on" in look(), 60)
-    until("something new past 6 MB", lambda: any(k.startswith(MADE) and len(v) > 5000 for k, v in read().items()), 150)
 stop()
 log = adb("logcat", "-d")
+print("The desk said:", *re.findall(r"chromium.*CONSOLE.*", log)[:10], sep="\n  ")
 if "database or disk is full" in log:
     fail("storage is still small")
 if APP in crashes():
