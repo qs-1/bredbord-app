@@ -443,17 +443,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     [send],
   );
 
-  const leave = useCallback((): void => {
-    if (leaving.current) return;
-    leaving.current = true;
-    send({ type: 'deselect' });
-    const go = async (): Promise<void> => {
-      // The picture for the home screen is the last thing on the way out; leave anyway if the desk
-      // doesn't answer. With nothing changed there's nothing to wait for.
-      const asked = await refreshPicture().catch(() => false);
-      setTimeout(() => navigation.goBack(), asked ? 220 : 0);
-    };
-    void (async () => {
+  /** Goes on once the desk's last changes are kept. With no room for them here, it asks first. */
+  const onceKept = useCallback(
+    async (go: () => void): Promise<void> => {
       // A change made just now may still be on its way here.
       if (edited.current) await finish();
       await saved.settled();
@@ -462,17 +454,25 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       ask('Leave without saving?', 'There’s no room for your last changes here. A file keeps them.', [
         { label: 'Stay', kind: 'cancel' },
         { label: 'Save to file', kind: 'main', onPress: () => void toFile.current() },
-        {
-          label: 'Leave',
-          kind: 'bad',
-          onPress: () => {
-            leaving.current = true;
-            void go();
-          },
-        },
+        { label: 'Leave', kind: 'bad', onPress: go },
       ]);
-    })();
-  }, [navigation, send, refreshPicture, finish, saved]);
+    },
+    [finish, saved],
+  );
+
+  const leave = useCallback((): void => {
+    if (leaving.current) return;
+    leaving.current = true;
+    send({ type: 'deselect' });
+    const go = async (): Promise<void> => {
+      leaving.current = true;
+      // The picture for the home screen is the last thing on the way out; leave anyway if the desk
+      // doesn't answer. With nothing changed there's nothing to wait for.
+      const asked = await refreshPicture().catch(() => false);
+      setTimeout(() => navigation.goBack(), asked ? 220 : 0);
+    };
+    void onceKept(() => void go());
+  }, [navigation, send, refreshPicture, onceKept]);
 
   // A new circuit is kept once something is put on it; an example or someone's shared circuit
   // becomes the user's own as a remix of it.
@@ -556,14 +556,16 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       if (!got) return;
       if (!isCircuit(got.doc)) return say('That file isn’t a breadboard circuit');
       const base = (got.doc as { name?: unknown }).name;
-      const info = await createCircuit(
-        await freeName(typeof base === 'string' && base ? base : got.name.replace(/(\.breadboard)?\.json$/i, '')),
-        got.doc,
-      );
-      if (edited.current) await finish();
-      await saved.settled();
-      leaving.current = true;
-      navigation.replace('Workbench', { id: info.id, name: info.name });
+      const open = async (): Promise<void> => {
+        const info = await createCircuit(
+          await freeName(typeof base === 'string' && base ? base : got.name.replace(/(\.breadboard)?\.json$/i, '')),
+          got.doc,
+        );
+        leaving.current = true;
+        navigation.replace('Workbench', { id: info.id, name: info.name });
+      };
+      // What's on the desk first: the file mustn't take the last of the room from it.
+      await onceKept(() => void open().catch(failed));
     } catch (e) {
       failed(e);
     }
