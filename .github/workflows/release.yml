@@ -70,16 +70,7 @@ jobs:
           KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
           LINEAGE: ${{ secrets.RELEASE_LINEAGE }}
           PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-        run: |
-          apk=android/app/build/outputs/apk/release/app-release.apk
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1)
-          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
-          echo "$LINEAGE" | base64 -d > "$RUNNER_TEMP/lineage.bin"
-          "$tools/apksigner" sign --lineage "$RUNNER_TEMP/lineage.bin" --rotation-min-sdk-version 28 \
-            --ks android/app/debug.keystore --ks-pass pass:android \
-            --next-signer --ks "$RUNNER_TEMP/release.jks" --ks-pass env:PASSWORD "$apk"
-          rm "$RUNNER_TEMP/release.jks"
-          "$tools/apksigner" verify --verbose --print-certs "$apk"
+        run: .github/scripts/sign.sh android/app/build/outputs/apk/release/app-release.apk android/app/debug.keystore
 
       - name: Publish the release
         env:

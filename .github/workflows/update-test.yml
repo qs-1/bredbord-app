@@ -1,0 +1,110 @@
+# Installs the last version that was signed only with the old debug key on an emulated phone, puts circuits
+# in it, and updates it to this one, signed with Bredbord's own key as a release is: the circuits have to be
+# there afterwards. For pull requests that touch how the app is built or signed, and by hand.
+
+name: Update test
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+      - plugins/**
+      - app.json
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The key is a secret, which pull requests from forks don't get.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - name: old
+            ref: v0.3.6
+          - name: new
+            ref: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        working-directory: android
+      - run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/${{ matrix.name }}.apk"
+          cp android/app/debug.keystore "out/${{ matrix.name }}.keystore"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.name }}
+          path: out
+          retention-days: 3
+
+  update:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 14, which takes the new key, and Android 8, which goes on with the old one.
+        include:
+          - api: 34
+            target: google_apis
+          - api: 26
+            target: default
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: apk
+          merge-multiple: true
+      - name: Sign as a release is
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          LINEAGE: ${{ secrets.RELEASE_LINEAGE }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          cp apk/new.apk apk/new-old-key.apk
+          .github/scripts/sign.sh apk/new.apk apk/new.keystore
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disk-size: 6G
+          disable-animations: true
+          script: python3 .github/scripts/update_test.py ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.api }}
+          path: screens
+          retention-days: 7
