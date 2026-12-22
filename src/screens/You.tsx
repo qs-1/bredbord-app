@@ -28,6 +28,7 @@ import {
   setPicture,
   signOut,
   useAccount,
+  idOf,
 } from '../account';
 import { forgetAccount } from '../circuits';
 import { setSetting, useSettings } from '../settings';
@@ -79,7 +80,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
         onPress: async () => {
           setBusy(true);
           try {
-            const uid = account.session?.user.id;
+            const uid = idOf(account);
             await deleteAccount();
             if (uid) await forgetAccount(uid);
             navigation.popToTop();

@@ -1,7 +1,8 @@
 // Signing in and the person's profile. Optional: everything on the phone works without it. Needed to
 // put circuits online, like and report.
 import { useEffect, useState } from 'react';
-import type { Session } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type Session } from '@supabase/supabase-js';
+import AsyncStorage from './storage';
 import { supabase, type Profile } from './supabase';
 
 /** The pictures people can have: parts, as on the website's parts panel. Kept in step with the database. */
@@ -29,10 +30,10 @@ export const randomPicture = (not?: string): string => {
 };
 
 export interface Account {
-  /** False until the saved sign-in has been read. */
+  /** False until the saved sign-in has been read, and while it can't be (offline, and too old to use as it is). */
   ready: boolean;
   session: Session | null;
-  /** Null when signed out, or signed in but no name picked yet. */
+  /** Null when signed out, or signed in but no name picked yet. Until `ready`, the person last signed in. */
   profile: Profile | null;
 }
 
@@ -40,26 +41,71 @@ let current: Account = { ready: !supabase, session: null, profile: null };
 const listeners = new Set<(a: Account) => void>();
 const tell = (a: Account): void => {
   current = a;
+  if (a.ready) keepProfile(a.session ? a.profile : null);
   listeners.forEach((fn) => fn(a));
 };
 
+/** Whose account it is, from the start: known from the kept profile before the sign-in has been read. */
+export const idOf = (a: Account): string | undefined => a.session?.user.id ?? a.profile?.id;
+
+// The profile as last seen, kept on the phone, so the app opens signed in, with the person's circuits,
+// while the saved sign-in and the profile are read again (or can't be, offline).
+const PROFILE_KEY = 'profile';
+let kept: Profile | null = null;
+function keepProfile(p: Profile | null): void {
+  kept = p;
+  void keptRead
+    .then(() => (p ? AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(p)) : AsyncStorage.removeItem(PROFILE_KEY)))
+    .catch(() => undefined);
+}
+const keptRead: Promise<void> = AsyncStorage.getItem(PROFILE_KEY)
+  .then((raw) => {
+    const p = JSON.parse(raw ?? 'null') as Profile | null;
+    if (!supabase || current.ready || !p || typeof p.id !== 'string' || typeof p.username !== 'string') return;
+    kept = p;
+    tell({ ready: false, session: null, profile: p });
+  })
+  .catch(() => undefined);
+
 async function loadProfile(session: Session | null): Promise<Profile | null> {
   if (!supabase || !session) return null;
-  const { data } = await supabase
-    .from('profiles')
-    .select('id, username, picture, is_admin, created_at')
-    .eq('id', session.user.id)
-    .maybeSingle();
-  return (data as Profile | null) ?? null;
+  const uid = session.user.id;
+  // A failed read isn't "no name yet": taking it as that would ask the person to pick a name again.
+  const known = (): Profile | null => (current.profile?.id === uid ? current.profile : kept?.id === uid ? kept : null);
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, username, picture, is_admin, created_at')
+      .eq('id', uid)
+      .maybeSingle();
+    return error ? known() : ((data as Profile | null) ?? null);
+  } catch {
+    return known();
+  }
 }
 
 if (supabase) {
-  void supabase.auth.getSession().then(async ({ data }) => {
-    tell({ ready: true, session: data.session, profile: await loadProfile(data.session) });
+  // Each change of the sign-in reads the profile again; only the newest answer is told, so a slow read
+  // that started earlier can't put back an older state.
+  let asked = 0;
+  const follow = async (session: Session | null): Promise<void> => {
+    const n = ++asked;
+    const profile = await loadProfile(session);
+    if (n === asked) tell({ ready: true, session, profile });
+  };
+  void supabase.auth.getSession().then(async ({ data, error }) => {
+    await keptRead;
+    if (asked) return;
+    // Offline with a sign-in that has to be renewed: that isn't signed out. The person stays as last
+    // seen, and Supabase says when it has renewed it.
+    if (!data.session && isAuthRetryableFetchError(error) && kept) return;
+    void follow(data.session);
   });
-  supabase.auth.onAuthStateChange((_event, session) => {
+  supabase.auth.onAuthStateChange((event, session) => {
+    // The first one says the same as getSession above, but not that it couldn't tell.
+    if (event === 'INITIAL_SESSION') return;
     // Run outside the auth callback: Supabase asks that no other calls are awaited inside it.
-    setTimeout(() => void loadProfile(session).then((profile) => tell({ ready: true, session, profile })), 0);
+    setTimeout(() => void follow(session), 0);
   });
 }
 
@@ -184,7 +230,7 @@ export async function changeName(name: string): Promise<void> {
 
 /** One of PICTURES, picked by the person. Shows at once; saved in the background, and put back if that fails. */
 export async function setPicture(picture: string): Promise<void> {
-  const id = current.session?.user.id;
+  const id = idOf(current);
   const before = current.profile;
   if (!id || !before || picture === before.picture) return;
   tell({ ...current, profile: { ...before, picture } });

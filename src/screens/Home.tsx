@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { Screens } from '../../App';
-import { useAccount } from '../account';
+import { useAccount, idOf } from '../account';
 import {
   BIN_DAYS,
   freeName,
@@ -515,7 +515,7 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   const inLiked = QUICK[quick] === 'Liked';
 
   // Liked: other people's circuits, read from the account each time it's looked at.
-  const me = account.session?.user.id;
+  const me = idOf(account);
   const [likes, setLikes] = useState<RemoteCircuit[] | null>(null);
   const [likesFailed, setLikesFailed] = useState(false);
   const loadLikes = useCallback(
