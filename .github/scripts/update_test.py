@@ -94,6 +94,19 @@ def look():
     return shell("cat /sdcard/ui.xml", check=False)
 
 
+def closed_by_google():
+    """
+    A new phone's Google Play services restart themselves in the first minutes, and Android closes every app
+    that was using them. Only then is the app opened again: closed for any other reason, the test fails.
+    """
+    if shell(f"pidof {APP}", check=False).strip():
+        return
+    why = re.search(r"reason=.*", shell(f"dumpsys activity exit-info {APP} | grep -A1 'process={APP} '", check=False))
+    if why and "DEPENDENCY DIED" in why.group():
+        print("Google Play services restarted and took the app with them; opening it again")
+        start()
+
+
 def tap(text):
     def find():
         near = None
@@ -108,7 +121,7 @@ def tap(text):
                 return (x0 + x1) // 2, (y0 + y1) // 2
         return near
 
-    x, y = until(f"“{text}” on the screen", find, 90)
+    x, y = until(f"“{text}” on the screen", lambda: closed_by_google() or find(), 90)
     shell(f"input tap {x} {y}")
     time.sleep(3)
 
