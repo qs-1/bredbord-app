@@ -8,6 +8,7 @@ import {
 } from '@react-navigation/native';
 import type { Screens } from '../App';
 import { sharedNow } from './community';
+import { EXAMPLES } from './examples';
 
 const config = {
   initialRouteName: 'Home' as const,
@@ -23,7 +24,7 @@ const config = {
 };
 
 /** Only for the way a screen was opened: not worth an address. */
-const HIDDEN = new Set(['dir']);
+const HIDDEN = new Set(['dir', 'run']);
 
 export const linking: LinkingOptions<Screens> = {
   prefixes: [],
@@ -35,9 +36,17 @@ export const linking: LinkingOptions<Screens> = {
       const last = state.routes[state.routes.length - 1];
       if (last?.name === 'Home') (last as { params?: object }).params = { tab: 'mine' };
     }
-    // /app on its own (the site's Open simulator): a new circuit, as + does; kept only once something's on it.
-    const last = state?.routes[state.routes.length - 1] as { name: string; params?: { name?: string } } | undefined;
-    if (last?.name === 'Workbench' && !last.params?.name) last.params = { name: 'Untitled circuit', fresh: true } as never;
+    const last = state?.routes[state.routes.length - 1] as
+      { name: string; params?: { name?: string; example?: string | number } } | undefined;
+    if (last?.name === 'Workbench') {
+      const named = last.params?.name;
+      const index = Number(last.params?.example ?? NaN);
+      const example = EXAMPLES[index];
+      // /app?example=6 (the landing page's 8-bit computer): that example to look at, running, as on the site.
+      if (example) last.params = { ...last.params, name: named ?? example.name, example: index, run: !named } as never;
+      // /app on its own (the site's Open simulator): a new circuit, as + does; kept only once something's on it.
+      else if (!named) last.params = { name: 'Untitled circuit', fresh: true } as never;
+    }
     return state;
   },
   getPathFromState(state, options) {

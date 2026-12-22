@@ -304,7 +304,8 @@ const SPEEDS = [
 const STRIP_HEIGHT = 46;
 
 export function Workbench({ navigation, route }: NativeStackScreenProps<Screens, 'Workbench'>) {
-  const { id, name, example, remote, keep, fresh } = route.params;
+  const { id, name, example, remote, keep, fresh, run } = route.params;
+  const ran = useRef(false);
   // Its name, which can be changed from here: tapping the title.
   const [title, setTitle] = useState(name);
   const titleNow = useRef(name);
@@ -686,6 +687,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         if (keep && !saved.id) void saved.changed(m.doc);
         else void saved.loaded(m.doc, m.key as number | undefined, m.whole as boolean | undefined);
         if (route.params.frame) void startFraming();
+        if (run && !ran.current) {
+          ran.current = true;
+          send({ type: 'power' });
+        }
         return;
       case 'unopened':
         void saved.unopened(m.key as number, m.error as string);
