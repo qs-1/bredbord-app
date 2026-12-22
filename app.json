@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bredbord",
     "slug": "bredbord",
-    "version": "0.3.6",
+    "version": "0.4.0",
     "scheme": "bredbord",
     "orientation": "default",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "app.bredbord.proto",
-      "versionCode": 20,
+      "versionCode": 21,
       "adaptiveIcon": {
         "backgroundColor": "#fbfaf7",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +23,6 @@
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
     },
-    "plugins": ["expo-asset", "expo-font", "expo-secure-store", "@react-native-google-signin/google-signin"]
+    "plugins": ["expo-asset", "expo-font", "expo-secure-store", "@react-native-google-signin/google-signin", "./plugins/storage-limit"]
   }
 }
