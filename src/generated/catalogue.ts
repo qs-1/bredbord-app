@@ -148,7 +148,7 @@ export const CATALOGUE: Tile[] = [
     "name": "LED",
     "sub": "3 or 5 mm",
     "section": "Basics",
-    "keywords": "light diode",
+    "keywords": "light diode red green blue yellow white",
     "send": {
       "type": "place",
       "part": "led-red"
