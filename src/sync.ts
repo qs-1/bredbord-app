@@ -31,6 +31,7 @@ import {
   setOwner,
   whenKeptAsCopy,
   type Visibility,
+  type CircuitInfo,
 } from './circuits';
 import { note } from './dialog';
 import { autoTags } from './parts';
@@ -109,6 +110,13 @@ async function pushOne(id: string): Promise<void> {
   let remote = info.remote?.owner === me.uid ? info.remote : null;
   let stamp = '';
   const ours = docHash(doc);
+  // Only the picture is new: the circuit itself isn't sent, so a newer one from another device is never
+  // written over (it comes down instead).
+  if (remote && !info.dirty) {
+    const sent = pictureToSend(info) ? await sendPicture(info, remote.id, me.uid, info.synced) : null;
+    if (sent) await markSynced(id, rev, { remote, synced: sent, pictureUp: info.picture, base: info.base ?? ours });
+    return;
+  }
   if (remote) {
     const id = remote.id;
     // Only over the copy this phone last saw (its updated_at, `seen`).
@@ -175,26 +183,58 @@ async function pushOne(id: string): Promise<void> {
   }
 
   let pictureUp = info.pictureUp;
-  if (info.picture !== info.pictureUp || !info.remote) {
-    const picture = await readPicture(id);
-    if (picture) {
-      const path = `${me.uid}/${remote.id}.jpg`;
-      const up = await sb.storage
-        .from('pictures')
-        .upload(path, jpegBytes(picture), { contentType: 'image/jpeg', upsert: true });
-      if (!up.error) {
-        const { data } = await sb
-          .from('circuits')
-          .update({ picture_path: path })
-          .eq('id', remote.id)
-          .select('updated_at')
-          .single();
-        if (data) stamp = data.updated_at as string;
-        pictureUp = info.picture;
-      }
+  if (pictureToSend(info) || !info.remote) {
+    const sent = await sendPicture(info, remote.id, me.uid, stamp);
+    if (sent) {
+      stamp = sent;
+      pictureUp = info.picture;
     }
   }
   await markSynced(id, rev, { remote, synced: stamp, pictureUp, base: ours });
+}
+
+/** The phone has a picture of it the account hasn't got yet. */
+const pictureToSend = (c: CircuitInfo): boolean => !!c.picture && c.picture !== c.pictureUp;
+
+/**
+ * The circuit's picture up to the account, over the row as it was at `synced`: sending it can take a
+ * while, and what another device saved meanwhile mustn't be taken for seen. Resolves to the row's new
+ * updated_at, or null when it didn't go (the newer circuit comes down first, then it's tried again).
+ */
+async function sendPicture(
+  info: CircuitInfo,
+  remoteId: string,
+  uid: string,
+  synced: string | null,
+): Promise<string | null> {
+  const picture = synced ? await readPicture(info.id) : null;
+  if (!supabase || !picture || !synced) return null;
+  const sb = supabase;
+  const path = `${uid}/${remoteId}.jpg`;
+  const up = await sb.storage
+    .from('pictures')
+    .upload(path, jpegBytes(picture), { contentType: 'image/jpeg', upsert: true });
+  if (up.error) return null;
+  const write = (fields: Record<string, unknown>) =>
+    sb.from('circuits').update(fields).eq('id', remoteId).eq('updated_at', synced).select('updated_at');
+  let { data, error } = await write(
+    pictureCustomColumnMissing ? { picture_path: path } : { picture_path: path, picture_custom: info.pictureCustom },
+  );
+  if (missingPictureCustomColumn(error)) {
+    pictureCustomColumnMissing = true;
+    ({ data, error } = await write({ picture_path: path }));
+  }
+  if (error) throw error;
+  return (data?.[0]?.updated_at as string | undefined) ?? null;
+}
+
+/**
+ * Stops unless it's still `uid` who's signed in. With the sign-in run out, the account answers as it does
+ * a stranger, with the public circuits only, and the rest would look deleted.
+ */
+async function stillIn(uid: string): Promise<void> {
+  const { data } = await supabase!.auth.getSession();
+  if (data.session?.user.id !== uid) throw new Error('Not signed in any more');
 }
 
 whenKeptAsCopy((name) => note(`Also changed on another device. That version is kept as “${name}”`));
@@ -220,6 +260,7 @@ async function flushGone(uid: string): Promise<void> {
 async function pull(uid: string): Promise<void> {
   if (!supabase) return;
   const sb = supabase;
+  await stillIn(uid);
   // Recheck on pulls so the flag starts syncing after the migration is applied.
   pictureCustomColumnMissing = false;
   const columns =
@@ -232,6 +273,7 @@ async function pull(uid: string): Promise<void> {
     error = legacy.error;
   }
   if (error) throw error;
+  await stillIn(uid);
   const rows = data ?? [];
   const mine = (await allCircuits()).filter((c) => c.owner === uid);
   const gone = new Set((await readGone()).map((g) => g.id));
@@ -293,7 +335,7 @@ async function pull(uid: string): Promise<void> {
 
 async function pushChanged(uid: string): Promise<void> {
   for (const c of await allCircuits()) {
-    if (c.owner !== uid || !c.dirty) continue;
+    if (c.owner !== uid || !(c.dirty || (c.remote && pictureToSend(c)))) continue;
     try {
       await push(c.id);
     } catch (e) {

@@ -321,13 +321,17 @@ export async function keepTheirs(title: string, raw: unknown, whose: string | nu
 // ---------- On the desk ----------
 
 /** The circuits on a desk now, and what to call when the account's newer version takes one's place. */
-const desks = new Map<string, () => void>();
+const desks = new Map<string, Set<() => void>>();
 export function holdOnDesk(id: string, replaced: () => void): () => void {
-  desks.set(id, replaced);
+  // One circuit can be on two: framing its picture opens a desk over the one it was asked from.
+  const there = desks.get(id) ?? new Set();
+  desks.set(id, there.add(replaced));
   return () => {
-    if (desks.get(id) === replaced) desks.delete(id);
+    there.delete(replaced);
+    if (!there.size && desks.get(id) === there) desks.delete(id);
   };
 }
+const replacedOnDesk = (id: string): void => desks.get(id)?.forEach((fn) => fn());
 export const isOnDesk = (id: string): boolean => desks.has(id);
 
 /** Title, description, tags or who can open it. */
@@ -361,11 +365,15 @@ export function pictureNow(id: string): string | null | undefined {
   return pictures.get(id);
 }
 
-/** `jpeg` is a data URL; `custom` when the person framed it (otherwise it's the automatic one, from above). */
+/**
+ * `jpeg` is a data URL; `custom` when the person framed it (otherwise it's the automatic one, from above).
+ * The circuit itself hasn't changed: sync.ts sends the picture without it.
+ */
 export async function savePicture(id: string, jpeg: string, custom = false): Promise<void> {
   await AsyncStorage.setItem(pictureKey(id), jpeg);
   pictures.set(id, jpeg);
-  await change(id, () => ({ picture: Date.now(), pictureCustom: custom }));
+  const list = await all();
+  await writeList(list.map((c) => (c.id === id ? { ...c, picture: Date.now(), pictureCustom: custom } : c)));
 }
 
 export async function readPicture(id: string): Promise<string | null> {
@@ -551,13 +559,16 @@ export function fromAccount(
   },
 ): Promise<void> {
   return inTurn(async () => {
-    const { doc, picture, ...info } = data;
+    const { doc, picture: theirs, ...info } = data;
     const now = here && (await getCircuit(here.id));
     if (here && (!now || now.dirty || now.rev !== here.rev)) return;
     if (!here && (await all()).some((c) => c.remote?.id === info.remote?.id)) return;
     const same = !!now && now.base !== undefined && now.base === info.base;
     const target = here?.id ?? newId();
     if (!same) await AsyncStorage.setItem(docKey(target), JSON.stringify(doc));
+    // One framed here that hasn't gone up yet stays: it's what the person asked for.
+    const framed = !!now && now.pictureCustom && now.picture !== now.pictureUp;
+    const picture = framed ? null : theirs;
     if (picture) {
       await AsyncStorage.setItem(pictureKey(target), picture);
       pictures.set(target, picture);
@@ -566,16 +577,17 @@ export function fromAccount(
     const list = await all();
     const was = list.find((c) => c.id === target);
     // Renamed, shared or deleted while that was being written: what the person did stands, and goes up.
-    if (here && was?.rev !== here.rev) return void (!same && desks.get(target)?.());
+    if (here && was?.rev !== here.rev) return void (!same && replacedOnDesk(target));
     const next: CircuitInfo = {
       ...(was ?? upgrade({ id: target, name: info.name })),
       ...info,
+      pictureCustom: framed || info.pictureCustom,
       ...(same ? { created: now.created, changed: now.changed } : { parts: partsOf(doc), boards: boardsOf(doc) }),
       picture: picture ? stamp : (was?.picture ?? 0),
       pictureUp: picture ? stamp : (was?.pictureUp ?? 0),
       dirty: false,
     };
     await writeList(was ? list.map((c) => (c.id === target ? next : c)) : [...list, next]);
-    if (!same) desks.get(target)?.();
+    if (!same) replacedOnDesk(target);
   });
 }
