@@ -4,8 +4,8 @@
 #
 # A test build differs from a release in two ways: Chrome on a computer can inspect the desk inside
 # it (chrome://inspect, with the phone plugged in), and Settings shows "test" and the commit beside
-# the version. It's signed with the same debug key as releases, so it installs over a release and
-# keeps its circuits and sign-in.
+# the version. It's signed as releases are (see release.yml), so it installs over a release and keeps
+# its circuits and sign-in.
 #
 # A dev build (a push whose message says [dev build]) has no code in it: it loads the app's code from
 # Metro on the computer (`npx expo start`, with `adb reverse tcp:8081 tcp:8081` over USB), so changes
@@ -61,10 +61,34 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
 
+      - run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk android/app/debug.keystore out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built
+          path: out
+          retention-days: 1
+
+  sign:
+    needs: android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: built
+          path: out
+      - if: vars.RELEASE_KEY == 'on'
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          LINEAGE: ${{ secrets.RELEASE_LINEAGE }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: .github/scripts/sign.sh out/app-release.apk out/debug.keystore
       - uses: actions/upload-artifact@v4
         with:
           name: bredbord-test-${{ github.sha }}
-          path: android/app/build/outputs/apk/release/app-release.apk
+          path: out/app-release.apk
           retention-days: 14
 
   dev:

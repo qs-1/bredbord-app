@@ -1,0 +1,117 @@
+# Installs 0.3.6, signed with the old debug key, on an emulated phone, puts a circuit in it, and updates it to
+# this version, signed with a new key that takes over as a release's does: the circuit has to be there
+# afterwards. The new key is made here and thrown away; the real one is only ever in the Release workflow.
+# For pull requests that touch how the app is built or signed, and by hand.
+
+name: Update test
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+      - plugins/**
+      - app.json
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - name: old
+            ref: v0.3.6
+          - name: new
+            ref: ''
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - if: matrix.name == 'new'
+        run: grep -qx 'AsyncStorage_db_size_in_MB=200' android/gradle.properties
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        working-directory: android
+      - run: |
+          mkdir out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/${{ matrix.name }}.apk"
+          cp android/app/debug.keystore "out/${{ matrix.name }}.keystore"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.name }}
+          path: out
+          retention-days: 3
+
+  update:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 14, and Android 11, which reads an older kind of handover: both take the new key. Android 8
+        # goes on with the old one.
+        include:
+          - api: 34
+            target: google_apis
+          - api: 30
+            target: google_apis
+          - api: 26
+            target: google_apis
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: apk
+          merge-multiple: true
+      - name: Sign as a release is, with a key made for this
+        run: |
+          export PASSWORD=only-for-this-test
+          keytool -genkeypair -keystore new.jks -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 \
+            -validity 30 -dname CN=Test -storepass "$PASSWORD"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1)
+          "$tools/apksigner" rotate --out lineage.bin --old-signer --ks apk/new.keystore --ks-pass pass:android \
+            --new-signer --ks new.jks --ks-pass env:PASSWORD
+          export KEYSTORE=$(base64 -w0 new.jks) LINEAGE=$(base64 -w0 lineage.bin)
+          cp apk/new.apk apk/new-old-key.apk
+          .github/scripts/sign.sh apk/new.apk apk/new.keystore
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disk-size: 6G
+          disable-animations: true
+          script: python3 .github/scripts/update_test.py ${{ matrix.api }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.api }}
+          path: screens
+          retention-days: 7
