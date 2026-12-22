@@ -1,7 +1,7 @@
 // The community: who can open one of the user's circuits, the Community feed, a shared circuit's
 // page, likes, reports and people's pages. Keeping circuits in the account is sync.ts.
 
-import { getAccount } from './account';
+import { getAccount, idOf } from './account';
 import {
   createCircuit,
   deleteCircuit,
@@ -41,10 +41,12 @@ const left = (remoteId: string | undefined): void => {
  * account straight away. Sharing needs a signed-in person with a name. Throws with the reason.
  */
 export async function setOnline(id: string, visibility: Visibility): Promise<CircuitInfo | null> {
-  const { profile } = getAccount();
+  const { profile, session } = getAccount();
   if (visibility !== 'me' && !profile) throw new Error('Sign in first');
+  if (visibility !== 'me' && !session)
+    throw new Error('Couldn’t reach your account. Check your connection and try again');
   await updateCircuit(id, { visibility });
-  if (profile) {
+  if (profile && session) {
     const doc = await readCircuit(id);
     if (!doc && visibility !== 'me') throw new Error('Put something on it first, so there’s something to share');
     await push(id);
@@ -164,7 +166,7 @@ export async function getOriginal(id: string): Promise<RemoteCircuit | null> {
 
 /** The public circuits the person has liked, the last liked first. */
 export async function likedCircuits(): Promise<RemoteCircuit[]> {
-  const uid = getAccount().session?.user.id;
+  const uid = idOf(getAccount());
   if (!supabase || !uid) return [];
   const { data, error } = await supabase
     .from('likes')
@@ -181,7 +183,7 @@ export async function likedCircuits(): Promise<RemoteCircuit[]> {
 }
 
 export async function liked(circuitId: string): Promise<boolean> {
-  const uid = getAccount().session?.user.id;
+  const uid = idOf(getAccount());
   if (!supabase || !uid) return false;
   const { data } = await supabase
     .from('likes')
@@ -194,7 +196,7 @@ export async function liked(circuitId: string): Promise<boolean> {
 
 export async function setLiked(circuitId: string, on: boolean): Promise<void> {
   const sb = need();
-  const uid = getAccount().session?.user.id;
+  const uid = idOf(getAccount());
   if (!uid) throw new Error('Sign in first');
   const { error } = on
     ? await sb.from('likes').insert({ circuit_id: circuitId })

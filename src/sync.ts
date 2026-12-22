@@ -12,7 +12,7 @@
 // Signing in: circuits made while signed out join the account. Signing out: they stay on the phone,
 // out of sight, until that account signs in again.
 import { AppState } from 'react-native';
-import { getAccount, onAccountChange, type Account } from './account';
+import { getAccount, idOf, onAccountChange, type Account } from './account';
 import {
   adopt,
   allCircuits,
@@ -358,7 +358,12 @@ export function syncOnline(id: string): void {
 
 let shownFor: string | null | undefined;
 async function follow(a: Account): Promise<void> {
-  if (!a.ready) return;
+  if (!a.ready) {
+    // The person last signed in: their circuits show at once, not when the sign-in has been read.
+    const last = idOf(a);
+    if (last && shownFor === undefined) setOwner(last);
+    return;
+  }
   const uid = a.session?.user.id ?? null;
   if (uid !== shownFor) {
     shownFor = uid;
