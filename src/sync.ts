@@ -6,6 +6,9 @@
 // not yet saved keeps the phone's version; if the account's copy was changed on another device
 // meanwhile, that version is kept as a private copy first, so neither is lost.
 //
+// Circuits go up and come down as they're stored: one made with a newer version of Bredbord may have
+// things in it that this one's desk doesn't know, and they stay in it.
+//
 // Signing in: circuits made while signed out join the account. Signing out: they stay on the phone,
 // out of sight, until that account signs in again.
 import { AppState } from 'react-native';
@@ -13,12 +16,12 @@ import { getAccount, idOf, onAccountChange, type Account } from './account';
 import {
   adopt,
   allCircuits,
-  createCircuit,
   docHash,
-  freeName,
   dropDeletedElsewhere,
   fromAccount,
   getCircuit,
+  isOnDesk,
+  keepTheirs,
   markSynced,
   onCircuitsChange,
   readCircuit,
@@ -26,6 +29,7 @@ import {
   readPicture,
   setGone,
   setOwner,
+  whenKeptAsCopy,
   type Visibility,
 } from './circuits';
 import { note } from './dialog';
@@ -55,6 +59,15 @@ function jpegBytes(dataUrl: string): ArrayBuffer {
 function signedIn(): { uid: string } | null {
   const { session, profile } = getAccount();
   return supabase && session && profile ? { uid: session.user.id } : null;
+}
+
+/** The phone has no room left for something that has to be kept before the sync can go on. */
+class NoRoom extends Error {}
+let saidNoRoom = false;
+/** Said once, not at every sync, until there's room again. */
+function noRoom(text: string | null): void {
+  if (text && !saidNoRoom) note(text);
+  saidNoRoom = !!text;
 }
 
 // One talk with the account at a time. Sharing, leaving the desk and the timed sync can each ask at
@@ -95,38 +108,48 @@ async function pushOne(id: string): Promise<void> {
 
   let remote = info.remote?.owner === me.uid ? info.remote : null;
   let stamp = '';
+  const ours = docHash(doc);
   if (remote) {
     const id = remote.id;
-    // Only over the copy this phone last saw (`only`); anything else changed it since (another
-    // device, or just a like): look before writing over it.
-    const update = (only: string | null) => {
-      const write = (f: typeof fields) => {
-        const q = sb.from('circuits').update(f).eq('id', id);
-        return (only ? q.eq('updated_at', only) : q).select('updated_at');
-      };
+    // Only over the copy this phone last saw (its updated_at, `seen`).
+    const update = (seen: string) => {
+      const write = (f: typeof fields) =>
+        sb.from('circuits').update(f).eq('id', id).eq('updated_at', seen).select('updated_at');
       return write(writeFields).then((r) => {
         if (!missingPictureCustomColumn(r.error)) return r;
         pictureCustomColumnMissing = true;
         return write(fields);
       });
     };
-    const first = await update(info.synced);
-    if (first.error) throw first.error;
-    if (first.data?.length) stamp = first.data[0].updated_at as string;
-    else {
-      const there = await sb.from('circuits').select('title, doc').eq('id', id).maybeSingle();
+    let seen = info.synced;
+    let base = info.base;
+    for (let tries = 0; ; tries++) {
+      if (seen) {
+        const { data, error } = await update(seen);
+        if (error) throw error;
+        if (data?.length) {
+          stamp = data[0].updated_at as string;
+          break;
+        }
+        // Someone else is saving it over and over: the next sync has another go.
+        if (tries > 4) throw new Error('Couldn’t save to your account');
+      }
+      // Anything else changed it since (another device, or just a like): look before writing over it.
+      const there = await sb.from('circuits').select('title, doc, updated_at').eq('id', id).maybeSingle();
       if (there.error) throw there.error;
       // Deleted from the account elsewhere while it was changed here: it goes back up as new.
-      if (!there.data) remote = null;
-      else {
-        // Changed on another device too: that version is kept as a copy, then this one goes up.
-        if (info.base && docHash(there.data.doc) !== info.base)
-          await keepTheirs(there.data.title as string, there.data.doc);
-        const again = await update(null);
-        if (again.error) throw again.error;
-        if (again.data?.length) stamp = again.data[0].updated_at as string;
-        else remote = null;
+      if (!there.data) {
+        remote = null;
+        break;
       }
+      // Changed on another device too: that version is kept as a copy, then this one goes up.
+      const theirs = docHash(there.data.doc);
+      if (theirs !== base && theirs !== ours)
+        await keepTheirs(there.data.title as string, there.data.doc, me.uid).catch(() => {
+          throw new NoRoom('Also changed on another device, but there’s no room here to keep both versions');
+        });
+      base = theirs;
+      seen = there.data.updated_at as string;
     }
   }
   if (!remote) {
@@ -171,16 +194,10 @@ async function pushOne(id: string): Promise<void> {
       }
     }
   }
-  await markSynced(id, rev, { remote, synced: stamp, pictureUp, base: docHash(doc) });
+  await markSynced(id, rev, { remote, synced: stamp, pictureUp, base: ours });
 }
 
-/** Another device's version of a circuit, kept beside it as a private copy before this one goes up. */
-async function keepTheirs(title: string, doc: unknown): Promise<void> {
-  const name = await freeName(`${title} (other device)`);
-  const named = doc && typeof doc === 'object' ? { ...(doc as object), name } : doc;
-  await createCircuit(name, named);
-  note(`Also changed on another device. That version is kept as “${name}”`);
-}
+whenKeptAsCopy((name) => note(`Also changed on another device. That version is kept as “${name}”`));
 
 /** Deletes from the account the circuits deleted on this phone. */
 async function flushGone(uid: string): Promise<void> {
@@ -219,16 +236,19 @@ async function pull(uid: string): Promise<void> {
   const mine = (await allCircuits()).filter((c) => c.owner === uid);
   const gone = new Set((await readGone()).map((g) => g.id));
   const online = new Set(rows.map((r) => r.id as string));
-  // Synced before, unchanged since, and no longer in the account: deleted on another phone.
+  // Synced before, unchanged since, and no longer in the account: deleted on another phone. One open on
+  // the desk stays, and goes back up if it's changed.
   for (const c of mine)
-    if (c.remote && c.synced && !c.dirty && !online.has(c.remote.id)) await dropDeletedElsewhere(c.id);
+    if (c.remote && c.synced && !c.dirty && !online.has(c.remote.id) && !isOnDesk(c.id))
+      await dropDeletedElsewhere(c.id);
 
+  let left = false;
   for (const r of rows) {
     if (gone.has(r.id as string)) continue;
     const here = mine.find((c) => c.remote?.id === r.id);
     if (here && (here.dirty || here.synced === r.updated_at)) continue;
     const { data: full } = await sb.from('circuits').select('doc').eq('id', r.id).single();
-    if (!full) continue;
+    if (!full?.doc) continue;
     const picture = await fetchPicture(pictureUrl(r.picture_path as string | null, r.updated_at as string));
     let remixOf = here?.remixOf ?? null;
     if (!remixOf && r.is_remix) {
@@ -248,7 +268,7 @@ async function pull(uid: string): Promise<void> {
     }
     const tags = r.tags as string[];
     const parts = r.parts as Record<string, number>;
-    await fromAccount(here?.id ?? null, {
+    await fromAccount(here ?? null, {
       name: r.title as string,
       description: r.description as string,
       tags: same(tags, autoTags(parts)) ? null : tags,
@@ -263,8 +283,12 @@ async function pull(uid: string): Promise<void> {
       picture,
       created: new Date(r.created_at as string).getTime(),
       changed: new Date(r.updated_at as string).getTime(),
+    }).catch(() => {
+      // The others may still fit, and the next sync tries this one again.
+      left = true;
     });
   }
+  noRoom(left ? 'There’s no room here for some of the circuits in your account' : null);
 }
 
 async function pushChanged(uid: string): Promise<void> {
@@ -275,6 +299,7 @@ async function pushChanged(uid: string): Promise<void> {
     } catch (e) {
       // A limit or a rule said no: say so once; being offline just waits for next time.
       const text = e instanceof Error ? e.message : ((e as { message?: string })?.message ?? '');
+      if (e instanceof NoRoom) noRoom(text);
       if (/Too many|most circuits/.test(text)) note(text);
       // Couldn't reach the account: try again in a while, not only at the next change.
       else pushSoon(30000);

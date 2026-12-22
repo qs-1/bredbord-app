@@ -1,0 +1,190 @@
+// A phone for the tests, without React Native: the app's own circuits.ts, sync.ts and desk-keep.ts, with
+// what's round them (the phone's storage, the account, notes on the screen) kept in memory. Node runs the
+// TypeScript as it is; the hooks below only find files the way Metro does and put the stand-ins in.
+//
+//   node --test --test-force-exit "tests/*.test.mjs"
+//
+// (Forced, since sync.ts leaves timers behind for its next try.)
+import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+/** Each phone's own stand-ins, by number: the app's modules keep what they've read, so each gets its own. */
+const phones = (globalThis.phones = []);
+
+/** What each stand-in exports; `p` is the phone. */
+const STAND_INS = {
+  'react-native': 'export const AppState = { addEventListener: (_, fn) => { p.toFront = () => fn("active"); } };',
+  './storage': 'export default p.storage;',
+  './siteImport': 'export const importSiteCircuits = async () => undefined;',
+  './dialog': 'export const note = (text) => void p.notes.push(text);',
+  './account':
+    'export const getAccount = () => ({ ready: true, session: { user: { id: "me" } }, profile: { id: "me" } });' +
+    'export const onAccountChange = () => () => undefined; export const idOf = (a) => a?.session?.user.id ?? null;',
+  './supabase':
+    'export const supabase = p.account; export const fetchPicture = async () => null; export const pictureUrl = () => null;',
+};
+
+registerHooks({
+  resolve(specifier, context, next) {
+    const phone = /[?&]phone=(\d+)/.exec(context.parentURL ?? '')?.[1];
+    if (phone === undefined)
+      return specifier.includes('?phone=')
+        ? { url: specifier, format: 'module-typescript', shortCircuit: true }
+        : next(specifier, context);
+    if (specifier in STAND_INS)
+      return { url: `stand-in:${specifier}?phone=${phone}`, format: 'module', shortCircuit: true };
+    if (!specifier.startsWith('.')) return next(specifier, context);
+    const file = new URL(specifier, context.parentURL);
+    for (const end of ['.ts', '.tsx']) {
+      const url = new URL(`${file.pathname}${end}`, file);
+      if (existsSync(fileURLToPath(url)))
+        return { url: `${url.href}?phone=${phone}`, format: 'module-typescript', shortCircuit: true };
+    }
+    return next(specifier, context);
+  },
+  load(url, context, next) {
+    const m = /^stand-in:(.+)\?phone=(\d+)$/.exec(url);
+    if (!m) return next(url, context);
+    return {
+      format: 'module',
+      source: `const p = globalThis.phones[${m[2]}]; ${STAND_INS[m[1]]}`,
+      shortCircuit: true,
+    };
+  },
+});
+
+/** A new phone, signed in to `account`. */
+export async function newPhone(account = new Account()) {
+  const n = phones.length;
+  const p = { storage: new Storage(), account, notes: [], toFront: () => undefined };
+  phones.push(p);
+  const from = (file) => import(new URL(`../src/${file}.ts?phone=${n}`, import.meta.url).href);
+  const circuits = await from('circuits');
+  const sync = await from('sync');
+  const { DeskKeep } = await from('desk-keep');
+  // Following the account starts by itself, and syncs once.
+  await circuits.listCircuits();
+  await sync.syncNow();
+  return { ...p, circuits, sync, DeskKeep };
+}
+
+/** The phone's storage. `full` makes it refuse what's written. */
+class Storage {
+  items = new Map();
+  full = false;
+  /** Runs when a circuit's document is about to be written: what else happens in that moment. */
+  beforeWrite = async () => undefined;
+
+  async getItem(k) {
+    return this.items.get(k) ?? null;
+  }
+  async setItem(k, v) {
+    if (k.startsWith('circuits/doc/')) await this.beforeWrite(k);
+    if (this.full) throw new Error('database or disk is full');
+    this.items.set(k, v);
+  }
+  async multiRemove(keys) {
+    for (const k of keys) this.items.delete(k);
+  }
+}
+
+/** An account's circuits, and the few calls sync.ts makes to them. */
+export class Account {
+  rows = [];
+  clock = 0;
+  /** Runs while a circuit's document is on its way down. */
+  whileFetching = async () => undefined;
+  storage = {
+    from: () => ({ upload: async () => ({ error: null }), remove: async () => ({}) }),
+  };
+
+  stamp() {
+    return new Date(Date.UTC(2026, 11, 1) + ++this.clock * 1000).toISOString();
+  }
+
+  add(doc, row = {}) {
+    const n = this.rows.length + 1;
+    const full = {
+      id: `r${n}`,
+      link_code: `code${n}`,
+      owner: 'me',
+      title: 'Mine',
+      description: '',
+      tags: [],
+      parts: {},
+      visibility: 'private',
+      picture_path: null,
+      picture_custom: false,
+      remix_of: null,
+      is_remix: false,
+      created_at: this.stamp(),
+      updated_at: this.stamp(),
+      ...row,
+      doc: structuredClone(doc),
+    };
+    this.rows.push(full);
+    return full;
+  }
+
+  /** Changed on another device; or, with no `doc`, only the row (someone liked it). */
+  change(row, doc = row.doc, more = {}) {
+    Object.assign(row, more, { doc: structuredClone(doc), updated_at: this.stamp() });
+  }
+
+  from() {
+    return new Query(this);
+  }
+}
+
+class Query {
+  op = 'select';
+  columns = '';
+  body = {};
+  filters = [];
+  one = false;
+
+  constructor(account) {
+    this.account = account;
+  }
+  select(columns = '*') {
+    this.columns = columns;
+    return this;
+  }
+  update(body) {
+    Object.assign(this, { op: 'update', body });
+    return this;
+  }
+  insert(body) {
+    Object.assign(this, { op: 'insert', body });
+    return this;
+  }
+  delete() {
+    this.op = 'delete';
+    return this;
+  }
+  eq(column, value) {
+    this.filters.push([column, value]);
+    return this;
+  }
+  single() {
+    this.one = true;
+    return this;
+  }
+  maybeSingle() {
+    return this.single();
+  }
+  async run() {
+    const { account } = this;
+    const hit = account.rows.filter((r) => this.filters.every(([k, v]) => r[k] === v));
+    if (this.op === 'update') for (const r of hit) account.change(r, this.body.doc ?? r.doc, this.body);
+    if (this.op === 'insert') hit.push(account.add(this.body.doc, this.body));
+    if (this.op === 'delete') account.rows = account.rows.filter((r) => !hit.includes(r));
+    const data = structuredClone(hit);
+    if (this.op === 'select' && this.columns === 'doc') await account.whileFetching();
+    return { data: this.one ? (data[0] ?? null) : data, error: null };
+  }
+  then(ok, no) {
+    return this.run().then(ok, no);
+  }
+}

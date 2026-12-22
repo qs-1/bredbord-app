@@ -79,10 +79,10 @@ export const PART_IMAGES: Record<string, ImageSourcePropType> = {
   "halfCore": require('../../assets/parts/e6cc4748fd.png'),
   "mini": require('../../assets/parts/d2e490796e.png'),
   "rail": require('../../assets/parts/f0cd371841.png'),
-  "bench": require('../../assets/parts/ec0bcf3ca1.png'),
+  "bench": require('../../assets/parts/ebae4e3a96.png'),
   "probe": require('../../assets/parts/f87114ad1c.png'),
   "meter": require('../../assets/parts/c2f86981f7.png'),
-  "scope": require('../../assets/parts/8920adb993.png'),
+  "scope": require('../../assets/parts/b6093c2020.png'),
 };
 
 /** The parts list's tiles, by tile id. */
@@ -94,10 +94,10 @@ export const TILE_IMAGES: Record<string, ImageSourcePropType> = {
   "mini": require('../../assets/parts/d2e490796e.png'),
   "rail": require('../../assets/parts/f0cd371841.png'),
   "power": require('../../assets/parts/2a29df22f5.png'),
-  "supply": require('../../assets/parts/ec0bcf3ca1.png'),
+  "supply": require('../../assets/parts/ebae4e3a96.png'),
   "probe": require('../../assets/parts/f87114ad1c.png'),
   "meter": require('../../assets/parts/c2f86981f7.png'),
-  "scope": require('../../assets/parts/8920adb993.png'),
+  "scope": require('../../assets/parts/b6093c2020.png'),
   "resistor": require('../../assets/parts/5958344cf8.png'),
   "led": require('../../assets/parts/560ee6cfc4.png'),
   "cap-ceramic": require('../../assets/parts/265c3fce1a.png'),

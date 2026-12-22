@@ -48,6 +48,8 @@ export type Screens = {
     remote?: string;
     keep?: boolean;
     fresh?: boolean;
+    /** Power on once it's there: opened from a link to something working. */
+    run?: boolean;
     /** Opened from Edit to frame the preview picture: frame it, then go back. */
     frame?: boolean;
   };

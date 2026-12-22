@@ -27,6 +27,20 @@ ID; see `supabase/README.md` in the website's repo). Without them the app works 
 Google sign-in is native, so it needs a development build (`npx expo prebuild`, then
 `npx expo run:android`), not Expo Go.
 
+## Releasing
+
+Bump `version` and `versionCode` in `app.json`, add the version's section to `CHANGELOG.md`, merge, then run
+the Release workflow by hand (Actions, Release, Run workflow).
+
+Releases are signed with Expo's debug key until the repository variable `RELEASE_KEY` is `on`. From then on
+they're signed with Bredbord's own key as well (the secrets `RELEASE_KEYSTORE`, `RELEASE_KEYSTORE_PASSWORD` and
+`RELEASE_LINEAGE`), and phones update in place. Before turning it on, make a second OAuth client of type
+Android in Google Cloud Console, for `app.bredbord.proto` and this SHA-1, or Google sign-in stops working:
+
+```
+9C:07:E5:7A:AF:FB:15:63:A6:60:EF:B7:C5:DC:18:06:7A:48:07:65
+```
+
 ## License
 
 MIT

@@ -2,6 +2,20 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.4.0
+
+- The desk looks real: soft shadows, shiny plastic and metal, and LEDs that light what's round them
+- A phone that can't keep up moves itself to Low graphics, once, unless you've picked
+- New example: a whole 8-bit computer, working out Fibonacci numbers
+- The oscilloscope and bench supply look like real ones, and every key on the scope works
+- Opens signed in, and keeps your account's circuits with no internet
+- Room for many more circuits on the phone
+- Hints when a circuit does nothing: an LED in backwards, a wire one hole off, a rail with no power
+- A circuit changed on another device while it's open here is kept as a copy, never lost
+- Says so when the phone is too full to save a circuit, and offers to save it as a file
+- Changing a name, a note or a wire's colour no longer restarts an Arduino Nano
+- Chips work at 3.3 V if the real ones do, and say so when their supply is too low or backwards
+
 ## 0.3.6
 
 - Tidy wires run in straight lanes, turn corners together and cross each other low

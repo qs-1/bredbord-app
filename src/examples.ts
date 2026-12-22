@@ -11,10 +11,11 @@ export const EXAMPLES: { name: string }[] = [
   { name: '4-bit register' },
   { name: '8-bit computer clock' },
   { name: '6502 Hello world' },
+  { name: '8-bit computer' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
-const VERSION = 2;
+const VERSION = 3;
 const docKey = (i: number): string => `examples/${VERSION}/doc/${i}`;
 const pictureKey = (i: number): string => `examples/${VERSION}/picture/${i}`;
 
@@ -86,6 +87,11 @@ export async function exampleParts(i: number): Promise<PartCounts> {
 
 /** The examples not made yet. */
 export async function missingExamples(): Promise<number[]> {
+  // The ones an earlier version made are no use now, and a phone's storage is small.
+  const old = (await AsyncStorage.getAllKeys()).filter(
+    (k) => k.startsWith('examples/') && !k.startsWith(`examples/${VERSION}/`),
+  );
+  if (old.length) await AsyncStorage.multiRemove(old);
   const got = await AsyncStorage.multiGet(EXAMPLES.map((_, i) => pictureKey(i)));
   return got.flatMap(([, v], i) => (v ? [] : [i]));
 }

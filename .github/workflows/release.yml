@@ -1,9 +1,11 @@
 # Builds the Android app and publishes it as a GitHub release. Runs only when started by hand
 # (Actions, then Release, then Run workflow), never on a push.
 #
-# The APK is signed with Expo's standard debug key (the one `npx expo prebuild` writes), so it installs
-# straight onto a phone and Google sign-in works with the Android client already registered for that
-# key. It can't go on Google Play; that needs a release key (see README).
+# Gradle signs the APK with Expo's standard debug key (the one `npx expo prebuild` writes), which anyone
+# has. With the repository variable RELEASE_KEY set to `on`, it's then signed again with Bredbord's own key,
+# and carries the old key's word that the new one takes over: phones on Android 9 and later update to it in
+# place and from then on take nothing signed with the old key; older ones go on with the old key. Google
+# sign-in needs an Android client for the new key's SHA-1 first (see README).
 
 name: Release
 
@@ -61,6 +63,23 @@ jobs:
       - name: Build the APK
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+
+      - name: Sign with Bredbord's own key
+        if: vars.RELEASE_KEY == 'on'
+        env:
+          KEYSTORE: ${{ secrets.RELEASE_KEYSTORE }}
+          LINEAGE: ${{ secrets.RELEASE_LINEAGE }}
+          PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/3[4-9]* | sort -V | tail -1)
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "$LINEAGE" | base64 -d > "$RUNNER_TEMP/lineage.bin"
+          "$tools/apksigner" sign --lineage "$RUNNER_TEMP/lineage.bin" --rotation-min-sdk-version 28 \
+            --ks android/app/debug.keystore --ks-pass pass:android \
+            --next-signer --ks "$RUNNER_TEMP/release.jks" --ks-pass env:PASSWORD "$apk"
+          rm "$RUNNER_TEMP/release.jks"
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
 
       - name: Publish the release
         env:
