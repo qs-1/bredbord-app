@@ -2,6 +2,11 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.6.1
+
+- Delete, Duplicate and Rotate work again: pressing one only let go of the part
+- The desk is no longer blank when you come back from another app
+
 ## 0.6.0
 
 - 2D and 3D are the same desk: the button at the top left turns it from one to the other in one smooth movement

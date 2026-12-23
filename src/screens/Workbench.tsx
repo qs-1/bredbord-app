@@ -1112,7 +1112,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           )}
         {problemsOpen && problems.length > 0 && !state.task && !framing && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
-            <Reanimated.View entering={RISE} exiting={SINK}>
+            <Reanimated.View pointerEvents="box-none" entering={RISE} exiting={SINK} style={StyleSheet.absoluteFill}>
               <ProblemsPanel
                 problems={problems}
                 onPick={(index) => {
@@ -1126,7 +1126,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         )}
         {probesOpen && hasProbes && !state.task && !framing && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
-            <Reanimated.View entering={RISE} exiting={SINK}>
+            <Reanimated.View pointerEvents="box-none" entering={RISE} exiting={SINK} style={StyleSheet.absoluteFill}>
               <ProbesPanel
                 lanes={lanes}
                 span={span}
@@ -1749,7 +1749,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
   },
   speedLine: { borderTopWidth: 1, borderTopColor: C.line },
-  ride: { position: 'absolute', left: 0, right: 0, height: 0 },
+  // As tall as the desk, not a line at the bottom of it: Android also gives the desk any touch on a button that
+  // hangs out of its box, and the desk then let go of the part before Delete could delete it.
+  ride: { position: 'absolute', left: 0, right: 0, top: 0 },
   pills: { position: 'absolute', left: 12, bottom: 0, flexDirection: 'row', gap: 8 },
   cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   cardWarnText: { flex: 1, fontFamily: F.regular, fontSize: 13, lineHeight: 17, color: C.bad },
