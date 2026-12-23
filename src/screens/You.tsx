@@ -189,6 +189,7 @@ export function You({ navigation }: NativeStackScreenProps<Screens, 'You'>) {
             ]}
             onChange={(v) => setSetting('wires', v)}
           />
+          <Row label="Mute" right={<Tick on={set.muted} />} onPress={() => setSetting('muted', !set.muted)} />
           <Row
             label="Vibrate on snaps and taps"
             right={<Tick on={set.vibrate} />}

@@ -1,4 +1,4 @@
-// The desk's built-in examples ("From Bredbord"), in its order (src/app/example.ts in the main project).
+// The desk's built-in examples ("From Bredbord"), in its order (src/app/example-list.ts in the main project).
 // Their documents and pictures are made by the desk itself the first time the app runs (ExampleMaker)
 // and kept here, so their cards have pictures and their pages list their parts.
 import AsyncStorage from './storage';
@@ -12,10 +12,16 @@ export const EXAMPLES: { name: string }[] = [
   { name: '8-bit computer clock' },
   { name: '6502 Hello world' },
   { name: '8-bit computer' },
+  { name: 'Parking sensor' },
+  { name: 'Keypad lock' },
+  { name: 'LED ring' },
+  { name: 'Weather station' },
+  { name: 'Low-pass filter' },
+  { name: 'Fuzz pedal' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
-const VERSION = 3;
+const VERSION = 4;
 const docKey = (i: number): string => `examples/${VERSION}/doc/${i}`;
 const pictureKey = (i: number): string => `examples/${VERSION}/picture/${i}`;
 

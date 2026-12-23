@@ -650,6 +650,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       pinNames: !now.hidePinNames,
       hideWires: now.hideWires,
       snapping: now.snapping,
+      muted: now.muted,
     });
   }, [send]);
   useEffect(deskSettings, [settings, deskSettings]);
@@ -1126,7 +1127,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         {probesOpen && hasProbes && !state.task && !framing && (
           <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK}>
-              <ProbesPanel lanes={lanes} span={span} onSpan={setSpan} onClose={() => setProbesOpen(false)} />
+              <ProbesPanel
+                lanes={lanes}
+                span={span}
+                onSpan={setSpan}
+                onListen={(id) => send({ type: 'listen', id })}
+                onClose={() => setProbesOpen(false)}
+              />
             </Reanimated.View>
           </Reanimated.View>
         )}

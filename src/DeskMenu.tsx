@@ -51,6 +51,7 @@ export function DeskMenu({
   // Settings stay open, so several can be changed in one go.
   const toggles: { label: string; on: boolean; flip: () => void }[] = [
     ...desk,
+    { label: 'Mute', on: settings.muted, flip: () => setSetting('muted', !settings.muted) },
     { label: 'Snap boards into line', on: settings.snapping, flip: () => setSetting('snapping', !settings.snapping) },
     {
       label: 'Magnifier while placing',
