@@ -2,6 +2,16 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.6.0
+
+- 2D and 3D are the same desk: the button at the top left turns it from one to the other in one smooth movement
+- In 2D nothing tilts, and the oscilloscope, bench supply and signal generator lie on their backs, so you can read them and turn their knobs
+- Tap where the holes are tiny and it zooms in first, so the next tap hits the right one
+- Double tap to zoom in, and again to see everything
+- Carry a wire or a part to the edge of the screen and the desk comes along
+- The magnifier stays whole at the edge of the screen
+- The Raspberry Pi Pico runs on a newer emulator
+
 ## 0.5.0
 
 - More than 30 new parts: motors, a servo, a relay, buzzers, a speaker, an OLED screen, sensors, rings of colour LEDs, a keypad, a joystick, op-amps, voltage regulators and more
