@@ -119,12 +119,21 @@ export function CpuSection({ cpu }: { cpu: DeskCpu }) {
 export const CODE_HEIGHT = 56;
 
 /** The way into the Code editor, first on the card of everything that runs a program, with what it runs now. */
-export function CodeButton({ runs, onOpen }: { runs: string; onOpen: () => void }) {
+export function CodeButton({
+  runs,
+  terminal,
+  onOpen,
+}: {
+  runs: string;
+  /** It has a terminal to type into, not code. */
+  terminal?: boolean;
+  onOpen: () => void;
+}) {
   return (
     <View style={s.codeRow}>
       <Press style={s.codeBtn} onPress={onOpen} android_ripple={{ color: '#3a3733' }}>
-        <Icon name="code" color="#fff" />
-        <Text style={s.codeText}>Code</Text>
+        <Icon name={terminal ? 'terminal' : 'code'} color="#fff" />
+        <Text style={s.codeText}>{terminal ? 'Terminal' : 'Code'}</Text>
         <Text style={s.codeRuns} numberOfLines={1}>
           {runs}
         </Text>

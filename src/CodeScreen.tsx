@@ -17,8 +17,8 @@ export interface CodeScreenHandle {
 
 export const CodeScreen = forwardRef<
   CodeScreenHandle,
-  { title: string; send: (message: object) => void; onClose: () => void }
->(function CodeScreen({ title, send, onClose }, ref) {
+  { title: string; terminal?: boolean; send: (message: object) => void; onClose: () => void }
+>(function CodeScreen({ title, terminal, send, onClose }, ref) {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardRoom();
   const page = useRef<DeskPageHandle>(null);
@@ -46,9 +46,9 @@ export const CodeScreen = forwardRef<
         ]}
       >
         <View style={s.bar}>
-          <IconButton icon="chevl" label="Close the code" onPress={onClose} />
+          <IconButton icon="chevl" label={terminal ? 'Close the terminal' : 'Close the code'} onPress={onClose} />
           <Text style={s.title} numberOfLines={1}>
-            Code
+            {terminal ? 'Terminal' : 'Code'}
           </Text>
           <Text style={s.part} numberOfLines={1}>
             {title}
