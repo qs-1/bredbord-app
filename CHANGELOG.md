@@ -2,6 +2,18 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.5.0
+
+- More than 30 new parts: motors, a servo, a relay, buzzers, a speaker, an OLED screen, sensors, rings of colour LEDs, a keypad, a joystick, op-amps, voltage regulators and more
+- Transistors, op-amps, diodes and capacitors behave as the real ones do, waves and all
+- Hear your circuit: buzzers and speakers play, and the headphones in Probes let you listen at any probe
+- A signal generator, with waves, a guitar and drums to put through a circuit
+- Six new examples: a parking sensor, a keypad lock, an LED ring, a weather station, a low-pass filter and a fuzz pedal
+- An Arduino Nano runs several times faster
+- Mute is in the simulator's ⋯ menu and in Settings
+- Community can be filtered by Sensors, Sound, Motors and Raspberry Pi
+- Opening the schematic of a circuit somebody shared is safer
+
 ## 0.4.0
 
 - The desk looks real: soft shadows, shiny plastic and metal, and LEDs that light what's round them

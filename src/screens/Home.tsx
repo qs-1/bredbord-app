@@ -187,8 +187,8 @@ function ExampleCard({
 
 // ---------- Community ----------
 
-const QUICK_TAGS = ['Logic', 'Timers', 'CPU', 'Memory', 'Arduino', 'Displays'];
-const ALL_TAGS = [...QUICK_TAGS, 'Sound', 'Beginner', 'Games', 'Music', 'Sensors'];
+const QUICK_TAGS = ['Logic', 'Timers', 'CPU', 'Memory', 'Arduino', 'Displays', 'Sensors', 'Sound'];
+const ALL_TAGS = [...QUICK_TAGS, 'Raspberry Pi', 'Motors', 'Beginner', 'Games', 'Music'];
 const FEED_SORTS: { key: FeedSort; label: string; icon: 'flame' | 'clock' | 'remix' }[] = [
   { key: 'popular', label: 'Popular', icon: 'flame' },
   { key: 'new', label: 'Newest', icon: 'clock' },

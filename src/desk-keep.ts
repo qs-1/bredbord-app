@@ -236,7 +236,7 @@ function lessThan(shown: unknown, doc: unknown): boolean {
     const list = (d as Record<string, unknown> | null)?.[what];
     return Array.isArray(list) ? list.length : 0;
   };
-  return ['boards', 'parts', 'wires', 'probes', 'notes', 'supplies', 'meters', 'scopes'].some(
+  return ['boards', 'parts', 'wires', 'probes', 'notes', 'supplies', 'meters', 'scopes', 'generators'].some(
     (what) => count(shown, what) < count(doc, what),
   );
 }

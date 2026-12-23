@@ -56,8 +56,10 @@ function partName(id: string): string {
   return NAMES[id] ?? d.title;
 }
 
-function refPrefix(kind: string): string {
+function refPrefix({ kind, ref }: { kind: string; ref?: string }): string {
   switch (kind) {
+    case 'module':
+      return ref ?? 'U';
     case 'dip':
     case 'nano':
     case 'pico':
@@ -138,7 +140,7 @@ export function partsCsv(raw: unknown): string {
   const refCounts = new Map<string, number>();
   for (const p of parts) {
     const def = PARTS[p?.def];
-    const prefix = def ? refPrefix(def.kind) : '';
+    const prefix = def ? refPrefix(def) : '';
     if (!prefix) continue;
     const n = (refCounts.get(prefix) ?? 0) + 1;
     refCounts.set(prefix, n);

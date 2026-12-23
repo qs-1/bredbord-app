@@ -1,6 +1,7 @@
 // The Probes panel over the desk: one lane per probe, the last stretch of circuit time drawn as the
 // desk sends it (a letter a column, see `traces` in the main project's src/embed.ts), with the probe's
-// name in its colour and what it reads now. How long a stretch is picked along the top.
+// name in its colour, what it reads now and a button to listen to it. How long a stretch is picked along
+// the top.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Press } from './Press';
@@ -9,10 +10,14 @@ import { Icon } from './Px';
 import { C, F, R } from './theme';
 
 export interface Lane {
+  /** The probe's, to listen to it by. */
+  id: string;
   ref: string;
   color: string;
   reading: string;
   cols: string;
+  /** Whether it's being listened to, and what's in the way if it can't be heard. */
+  heard: 'no' | 'yes' | 'slow' | 'muted';
 }
 
 export const SPANS = [
@@ -65,11 +70,14 @@ export function ProbesPanel({
   lanes,
   span,
   onSpan,
+  onListen,
   onClose,
 }: {
   lanes: Lane[];
   span: number;
   onSpan: (span: number) => void;
+  /** Headphones on this probe, or off. */
+  onListen: (id: string | null) => void;
   onClose: () => void;
 }) {
   const [width, setWidth] = useState(0);
@@ -91,12 +99,13 @@ export function ProbesPanel({
       {lanes.length === 0 && <Text style={s.empty}>Power on to see the probes</Text>}
       {lanes.map((l) => {
         const p = width ? lanePaths(l.cols, width) : null;
+        const on = l.heard !== 'no';
         return (
           <View key={l.ref} style={s.lane}>
             <View style={s.label}>
               <Text style={[s.ref, { color: l.color }]}>{l.ref}</Text>
               <Text style={s.reading} numberOfLines={1}>
-                {l.reading}
+                {l.heard === 'slow' ? 'Too slow' : l.heard === 'muted' ? 'Muted' : l.reading}
               </Text>
             </View>
             <View style={s.trace} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
@@ -108,6 +117,17 @@ export function ProbesPanel({
                 </Svg>
               )}
             </View>
+            <Pressable
+              onPress={() => onListen(on ? null : l.id)}
+              style={s.listen}
+              accessibilityRole="switch"
+              accessibilityLabel={`Listen to ${l.ref}`}
+              accessibilityState={{ checked: on }}
+            >
+              <View style={[s.listenIcon, on && s.listenOn]}>
+                <Icon name="listen" color={on ? '#fff' : C.ink2} />
+              </View>
+            </Pressable>
           </View>
         );
       })}
@@ -158,7 +178,10 @@ const s = StyleSheet.create({
   label: { width: 86, paddingLeft: 14 },
   ref: { fontFamily: F.mono, fontSize: 13 },
   reading: { fontFamily: F.mono, fontSize: 12, color: C.ink2, fontVariant: ['tabular-nums'] },
-  trace: { flex: 1, height: LANE_HEIGHT, marginRight: 12 },
+  trace: { flex: 1, height: LANE_HEIGHT },
+  listen: { width: 48, height: LANE_HEIGHT + 4, alignItems: 'center', justifyContent: 'center' },
+  listenIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  listenOn: { backgroundColor: C.ink },
   pill: {
     height: 38,
     paddingHorizontal: 14,

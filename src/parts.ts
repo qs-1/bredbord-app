@@ -31,8 +31,10 @@ const RULES: [RegExp, string][] = [
   [/^(AT28|28C|62256)/, 'Memory'],
   [/^nano$/, 'Arduino'],
   [/^pico$/, 'Raspberry Pi'],
-  [/^(lcd|7seg|tft)/, 'Displays'],
+  [/^(lcd|7seg|tft|oled|matrix|tm1637)/, 'Displays'],
   [/^(buzzer|speaker|i2s-amp)/, 'Sound'],
+  [/^sensor/, 'Sensors'],
+  [/^(servo|motor|stepper)/, 'Motors'],
 ];
 
 /** Tags worked out from the parts, used until the user sets their own. */
