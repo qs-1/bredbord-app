@@ -2,6 +2,12 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.7.0
+
+- New example: 6502 with BASIC, a computer on breadboards that runs Microsoft BASIC, which you type into through a terminal
+- New parts: the W65C22 and W65C51, a crystal, a clock oscillator and a USB serial adapter
+- A part's card opens with the setting it's on in sight
+
 ## 0.6.1
 
 - Delete, Duplicate and Rotate work again: pressing one only let go of the part
