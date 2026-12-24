@@ -19,10 +19,10 @@ const STAND_INS = {
   './siteImport': 'export const importSiteCircuits = async () => undefined;',
   './dialog': 'export const note = (text) => void p.notes.push(text);',
   './account':
-    'export const getAccount = () => ({ ready: true, session: { user: { id: "me" } }, profile: { id: "me" } });' +
+    'export const getAccount = () => ({ ready: true, session: { user: { id: "me" } }, profile: p.account.named ? { id: "me" } : null });' +
     'export const onAccountChange = () => () => undefined; export const idOf = (a) => a?.session?.user.id ?? null;',
   './supabase':
-    'export const supabase = p.account; export const fetchPicture = async () => null; export const pictureUrl = () => null;',
+    'export const supabase = p.account; export const fetchPicture = (url) => p.account.picture(url); export const pictureUrl = (path) => path;',
 };
 
 registerHooks({
@@ -54,14 +54,16 @@ registerHooks({
   },
 });
 
-/** A new phone, signed in to `account`. */
-export async function newPhone(account = new Account()) {
+/** A new phone, signed in to `account`; or one that had the app before, with what's in its `storage`. */
+export async function newPhone(account = new Account(), storage = new Storage()) {
   const n = phones.length;
-  const p = { storage: new Storage(), account, notes: [], toFront: () => undefined };
+  const p = { storage, account, notes: [], toFront: () => undefined };
   phones.push(p);
-  const from = (file) => import(new URL(`../src/${file}.ts?phone=${n}`, import.meta.url).href);
+  /** One of the app's files as this phone has it. `start`: as the app starts again, with nothing read yet. */
+  const from = (file, start = '') => import(new URL(`../src/${file}.ts?phone=${n}${start}`, import.meta.url).href);
   const circuits = await from('circuits');
   const sync = await from('sync');
+  Object.assign(p, { circuits, sync });
   const { DeskKeep } = await from('desk-keep');
   // Following the account starts by itself, and syncs once.
   await circuits.listCircuits();
@@ -103,6 +105,26 @@ export class Account {
   storage = {
     from: () => ({ upload: async () => (await this.whileUploading(), { error: null }), remove: async () => ({}) }),
   };
+  /** Whether a name has been picked. */
+  named = true;
+  /** How many of the next circuits sent arrive without the phone hearing that they did. */
+  unheard = 0;
+  /** Whether nothing gets there at all. */
+  offline = false;
+  /** How many of the next documents asked for don't come. */
+  unread = 0;
+  /** How many of the next circuits to delete aren't. */
+  undeleted = 0;
+  /** What the person does between a circuit arriving in the account and the phone hearing of it, once. */
+  onceSent = null;
+  /** The same while the list of circuits is on its way down. */
+  onceListing = null;
+  /** Whether answers come back with nothing in them. */
+  empty = false;
+  /** What comes back when a circuit's picture is asked for. */
+  picture = async () => null;
+  /** What the database says to a circuit it won't have, if it won't. */
+  refuse = () => null;
   /** Whether the sign-in still holds. Without it the account answers with the public circuits only. */
   signedIn = true;
   auth = { getSession: async () => ({ data: { session: this.signedIn ? { user: { id: 'me' } } : null } }) };
@@ -184,11 +206,28 @@ class Query {
   }
   async run() {
     const { account } = this;
+    const failed = { data: null, error: { message: 'Network request failed' } };
+    if (account.offline) return failed;
+    if (this.op === 'delete' && account.undeleted > 0) return (account.undeleted--, failed);
+    if (this.op === 'select' && this.columns === 'doc' && account.unread > 0) return (account.unread--, failed);
+    const refused = ['insert', 'update'].includes(this.op) && this.body.doc && account.refuse(this.body);
+    if (refused) return { data: null, error: refused };
     const seen = account.signedIn ? account.rows : account.rows.filter((r) => r.visibility === 'public');
-    const hit = seen.filter((r) => this.filters.every(([k, v]) => r[k] === v));
+    const inserted = this.op === 'insert';
+    const hit = inserted
+      ? [account.add(this.body.doc, this.body)]
+      : seen.filter((r) => this.filters.every(([k, v]) => r[k] === v));
     if (this.op === 'update') for (const r of hit) account.change(r, this.body.doc ?? r.doc, this.body);
-    if (this.op === 'insert') hit.push(account.add(this.body.doc, this.body));
     if (this.op === 'delete') account.rows = account.rows.filter((r) => !hit.includes(r));
+    if (this.body.doc && account.unheard > 0) {
+      account.unheard--;
+      return failed;
+    }
+    const now = this.body.doc ? 'onceSent' : this.columns.startsWith('id, link_code') ? 'onceListing' : null;
+    const act = now && account[now];
+    if (now) account[now] = null;
+    await act?.();
+    if (account.empty) return { data: null, error: null };
     const data = structuredClone(hit);
     if (this.op === 'select' && this.columns === 'doc') await account.whileFetching();
     return { data: this.one ? (data[0] ?? null) : data, error: null };

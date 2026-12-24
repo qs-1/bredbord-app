@@ -76,9 +76,8 @@ async function loadProfile(session: Session | null): Promise<Profile | null> {
     const { data, error } = await supabase
       .from('profiles')
       .select('id, username, picture, is_admin, created_at')
-      .eq('id', uid)
-      .maybeSingle();
-    return error ? known() : ((data as Profile | null) ?? null);
+      .eq('id', uid);
+    return error || !data ? known() : ((data[0] as Profile | undefined) ?? null);
   } catch {
     return known();
   }

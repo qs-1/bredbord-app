@@ -71,9 +71,3 @@ export function nearEnd(p: Stop): boolean {
   const i = indexOf(p);
   return !!trail?.more && i >= 0 && i >= trail.stops.length - 2;
 }
-
-/** A circuit that's gone since the list was made: out of it, so the steps go past it. */
-export function dropFromTrail(p: Stop): void {
-  const i = indexOf(p);
-  if (trail && i >= 0) trail.stops.splice(i, 1);
-}

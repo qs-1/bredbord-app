@@ -53,6 +53,15 @@ export interface CircuitInfo {
    * for likes and remixes too, so this is what tells a real change made on another device.
    */
   base?: string;
+  /**
+   * What's been sent to the account since the two last matched: docHash of a change, `rowHash` of a new circuit. An answer
+   * can be lost on the way back: what's found there then is this circuit, not another one or another device's.
+   */
+  sent?: string[];
+  /** Fills the space the account's answer will need, so a circuit that went up can always be marked so. */
+  room?: string;
+  /** Its picture in the account didn't come when it was last asked for. */
+  pictureLate?: boolean;
 }
 
 /**
@@ -107,6 +116,30 @@ const BIN = 'circuits/bin';
 const docKey = (id: string): string => `circuits/doc/${id}`;
 const pictureKey = (id: string): string => `circuits/picture/${id}`;
 
+/**
+ * A list kept in the phone's storage, empty if there's none yet. Throws when the phone can't read it, after a few tries:
+ * taken for an empty one it would be written back as that, with every circuit gone from it.
+ */
+async function readList<T>(key: string): Promise<T[]> {
+  for (let tries = 1; ; tries++) {
+    let text: string | null;
+    try {
+      await importSiteCircuits();
+      text = await AsyncStorage.getItem(key);
+    } catch (e) {
+      if (tries === 3) throw e;
+      await new Promise((again) => setTimeout(again, 100 * tries));
+      continue;
+    }
+    try {
+      const list = JSON.parse(text ?? '[]') as unknown;
+      return Array.isArray(list) ? (list as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+}
+
 const listeners = new Set<() => void>();
 let cache: CircuitInfo[] | null = null;
 
@@ -116,10 +149,10 @@ export function onCircuitsChange(fn: () => void): () => void {
 }
 const tell = (): void => listeners.forEach((fn) => fn());
 
-async function writeList(list: CircuitInfo[]): Promise<void> {
+async function writeList(list: CircuitInfo[], quietly = false): Promise<void> {
   cache = list;
   await AsyncStorage.setItem(LIST, JSON.stringify(list));
-  tell();
+  if (!quietly) tell();
 }
 
 /** Records from before a field existed get its default. */
@@ -147,15 +180,8 @@ function upgrade(c: Partial<CircuitInfo> & { id: string; name: string }): Circui
 }
 
 async function all(): Promise<CircuitInfo[]> {
-  if (!cache) {
-    try {
-      const raw = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(LIST)) ?? '[]') as CircuitInfo[];
-      cache = raw.map(upgrade);
-    } catch {
-      cache = [];
-    }
-  }
-  return cache;
+  // Someone else may have read it, and changed it, meanwhile.
+  return cache ?? (await readList<CircuitInfo>(LIST).then((list) => (cache ??= list.map(upgrade))));
 }
 
 // Whose circuits show: set by sync.ts once the saved sign-in has been read. Until then the list waits,
@@ -172,7 +198,6 @@ export function setOwner(next: string | null): void {
   ownerKnown();
   tell();
 }
-export const currentOwner = (): string | null => owner;
 
 /** The circuits that show: the signed-in account's, or the phone's own when signed out. Newest change first. */
 export async function listCircuits(): Promise<CircuitInfo[]> {
@@ -201,9 +226,9 @@ export async function localOf(remoteId: string): Promise<CircuitInfo | null> {
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-/** A name not already in the list: `base`, then `base 2`, `base 3`… */
+/** A name not already in the list, if that can be read: `base`, then `base 2`, `base 3`… */
 export async function freeName(base: string): Promise<string> {
-  const taken = new Set((await listCircuits()).map((c) => c.name));
+  const taken = new Set((await listCircuits().catch(() => [])).map((c) => c.name));
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   return name;
@@ -410,14 +435,7 @@ export interface Binned {
 let binCache: Binned[] | null = null;
 
 async function bin(): Promise<Binned[]> {
-  if (!binCache) {
-    try {
-      binCache = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(BIN)) ?? '[]') as Binned[];
-    } catch {
-      binCache = [];
-    }
-  }
-  return binCache;
+  return binCache ?? (await readList<Binned>(BIN).then((list) => (binCache ??= list)));
 }
 
 async function writeBin(list: Binned[]): Promise<void> {
@@ -477,38 +495,59 @@ async function dropCircuit(id: string): Promise<void> {
 // ---------- For sync.ts ----------
 
 export type Gone = NonNullable<CircuitInfo['remote']>;
-export async function readGone(): Promise<Gone[]> {
-  try {
-    return JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(GONE)) ?? '[]') as Gone[];
-  } catch {
-    return [];
-  }
-}
+export const readGone = (): Promise<Gone[]> => readList<Gone>(GONE);
 export async function setGone(list: Gone[]): Promise<void> {
   await AsyncStorage.setItem(GONE, JSON.stringify(list));
 }
 
-/** Saved to the account as it was at `rev`: still changed if it changed again meanwhile. */
+/**
+ * Saved to the account as it was at `rev`: still changed if it changed again meanwhile. `was` is its id there when it was
+ * sent: deleted and brought back since, it's a new circuit, and the answer is about the old one.
+ */
 export async function markSynced(
   id: string,
   rev: number,
   done: Pick<CircuitInfo, 'remote' | 'synced' | 'base'> & { pictureUp?: number },
+  was: string | undefined,
 ): Promise<void> {
   const list = await all();
   await writeList(
     list.map((c) =>
-      c.id === id
+      c.id === id && c.remote?.id === was
         ? {
             ...c,
             remote: done.remote,
             synced: done.synced,
             base: done.base ?? c.base,
             pictureUp: done.pictureUp ?? c.pictureUp,
+            sent: undefined,
+            room: undefined,
             dirty: c.rev !== rev,
           }
         : c,
     ),
   );
+}
+
+/** `sent` for a new circuit: its document, and what tells it from another one made from the same example. */
+export const rowHash = (row: { title: string; description: string; tags: string[]; visibility: string }, doc: string) =>
+  docHash([row.title, row.description, row.tags, row.visibility, doc]);
+/** More than an account's answer adds to a circuit's line in the list. */
+const ROOM = ' '.repeat(300);
+
+/** About to be sent to the account as `hash`: see `sent`. Nobody has to hear of it. False if there's no room to note it. */
+export async function markSent(id: string, hash: string, isNew = false): Promise<boolean> {
+  if ((await getCircuit(id))?.sent?.includes(hash)) return true;
+  const room = isNew ? { room: ROOM } : {};
+  const list = await all();
+  const next = list.map((c) => (c.id === id ? { ...c, ...room, sent: [...(c.sent ?? []), hash].slice(-5) } : c));
+  try {
+    await writeList(next, true);
+    return true;
+  } catch {
+    if (cache === next) cache = list;
+    return false;
+  }
 }
 
 /** Circuits made while signed out join the account that signs in, deleted ones too. */
@@ -551,6 +590,7 @@ export function fromAccount(
     | 'base'
     | 'owner'
     | 'pictureCustom'
+    | 'pictureLate'
   > & {
     doc: unknown;
     picture: string | null;
