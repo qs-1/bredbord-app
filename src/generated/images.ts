@@ -81,6 +81,7 @@ export const PART_IMAGES: Record<string, ImageSourcePropType> = {
   "nano": require('../../assets/parts/ac196ce881.png'),
   "lcd-1602": require('../../assets/parts/129c9cc859.png'),
   "pico": require('../../assets/parts/aa7d2e101d.png'),
+  "esp32": require('../../assets/parts/d1200b1c08.png'),
   "tft-st7735": require('../../assets/parts/9641d053ed.png'),
   "i2s-amp": require('../../assets/parts/79eef51c6e.png'),
   "oscillator": require('../../assets/parts/95def0c2d3.png'),
@@ -240,4 +241,5 @@ export const TILE_IMAGES: Record<string, ImageSourcePropType> = {
   "crystal": require('../../assets/parts/f7e3811f4b.png'),
   "nano": require('../../assets/parts/ac196ce881.png'),
   "pico": require('../../assets/parts/aa7d2e101d.png'),
+  "esp32": require('../../assets/parts/d1200b1c08.png'),
 };

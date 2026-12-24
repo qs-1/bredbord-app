@@ -18,7 +18,7 @@ export const isChip = (id: string): boolean => PARTS[id]?.kind === 'dip';
 
 /** The chips in it, most used first, for the small line on a card. */
 export function chipsOf(parts: PartCounts): string[] {
-  const boards: Record<string, string> = { nano: 'Nano', pico: 'Pico' };
+  const boards: Record<string, string> = { nano: 'Nano', pico: 'Pico', esp32: 'ESP32' };
   const chips = Object.keys(parts).filter((id) => isChip(id) || id in boards);
   return chips.sort((a, b) => parts[b] - parts[a]).map((id) => boards[id] ?? id);
 }
@@ -31,6 +31,7 @@ const RULES: [RegExp, string][] = [
   [/^(AT28|28C|62256)/, 'Memory'],
   [/^nano$/, 'Arduino'],
   [/^pico$/, 'Raspberry Pi'],
+  [/^esp32$/, 'ESP32'],
   [/^(lcd|7seg|tft|oled|matrix|tm1637)/, 'Displays'],
   [/^(buzzer|speaker|i2s-amp)/, 'Sound'],
   [/^sensor/, 'Sensors'],
@@ -52,6 +53,7 @@ const TITLES: Record<string, string> = {
   'dip-switch-8': 'DIP switch',
   nano: 'Nano',
   pico: 'Pico',
+  esp32: 'ESP32',
   'lcd-1602': 'LCD',
   'tft-st7735': 'TFT',
   'i2s-amp': 'Speaker',
@@ -84,7 +86,14 @@ export interface BoardInfo {
 
 const KINDS = {
   bb830: { name: 'Full breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Full power rail' },
-  'bb830-split': { name: 'Full breadboard', holes: 830, rail: 100, picture: 'bb', core: 'core', railName: 'Full power rail' },
+  'bb830-split': {
+    name: 'Full breadboard',
+    holes: 830,
+    rail: 100,
+    picture: 'bb',
+    core: 'core',
+    railName: 'Full power rail',
+  },
   bb400: {
     name: 'Half breadboard',
     holes: 400,
