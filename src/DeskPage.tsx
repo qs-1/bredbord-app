@@ -5,6 +5,7 @@ import { forwardRef, useImperativeHandle, useRef } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAssets } from 'expo-asset';
+import { Pass } from './pass';
 import { TEST_BUILD } from './test-build';
 
 export interface DeskPageHandle {
@@ -23,23 +24,6 @@ const PAGES = {
   code: require('../assets/code.html'),
 };
 
-/**
- * The page's own words out of what came from its web view, or null for what isn't its. The desk says a pass before each
- * message, the first of them before it shows anything of anyone else's; after that, nothing without it counts. A frame
- * in the desk (the page an ESP32 serves) could send here too.
- */
-function usePass(): { own(data: string): string | null; reset(): void } {
-  const pass = useRef<string | null>(null);
-  return {
-    own(data) {
-      const said = /^~\w+~/.exec(data)?.[0] ?? '';
-      pass.current ??= said;
-      return said === pass.current ? data.slice(said.length) : null;
-    },
-    reset: () => void (pass.current = null),
-  };
-}
-
 export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskPage({ page, onMessage, style }, ref) {
   const [assets] = useAssets([PAGES[page]]);
   const web = useRef<WebView<object>>(null);
@@ -48,7 +32,7 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       web.current?.injectJavaScript(`window.bredbord&&window.bredbord.send(${JSON.stringify(message)});true;`);
     },
   }));
-  const pass = usePass();
+  const pass = useRef(new Pass()).current;
   const uri = assets?.[0]?.localUri;
   if (!uri) return null;
   return (
@@ -67,7 +51,7 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       setBuiltInZoomControls={false}
       textZoom={100}
       style={style}
-      onLoadStart={pass.reset}
+      onLoadStart={() => pass.reset()}
       onMessage={(e) => {
         const data = pass.own(e.nativeEvent.data);
         if (data !== null) onMessage(data);
