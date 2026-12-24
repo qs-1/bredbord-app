@@ -2,6 +2,14 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.8.1
+
+- Community no longer stays empty until a restart when your connection drops or changes
+- A circuit isn't doubled, or kept twice as "other device", when the connection goes while it's being saved
+- One circuit that's too big for your account no longer keeps the others from being saved
+- Adding, moving and deleting in a big circuit no longer stops the desk
+- The examples' pictures show the desk from above, instruments and all, and are there from the start
+
 ## 0.8.0
 
 - New part: the ESP32, a board with WiFi that runs MicroPython
