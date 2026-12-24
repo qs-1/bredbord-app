@@ -521,3 +521,151 @@ test('circuits stay the phone’s own until the account they’d join has a name
   account.named = true;
   assert.deepEqual(await shown(), ['me']);
 });
+
+/** The phone's circuits, by name. */
+const names = async (phone) => (await phone.circuits.listCircuits()).map((c) => c.name).sort();
+const edit = async (phone, id, ...ids) => {
+  const { text } = await phone.circuits.openCircuit(id);
+  await phone.circuits.saveCircuit(id, board(...ids), text);
+};
+
+test('a new circuit that arrived, with its answer lost, isn’t sent again as another', async () => {
+  const account = new Account();
+  const phone = await newPhone(account);
+  const { id } = await phone.circuits.createCircuit('Blinky', board('w1'));
+  account.unheard = 1;
+  await phone.sync.syncNow();
+  assert.equal(account.rows.length, 1);
+  // Changed before it's tried again, and tried without a look at the account first.
+  await edit(phone, id, 'w1', 'w2');
+  await phone.sync.push(id);
+  await phone.sync.syncNow();
+  assert.deepEqual(
+    account.rows.map((r) => wires(r.doc)),
+    [['w1', 'w2']],
+  );
+  assert.deepEqual(await names(phone), ['Blinky']);
+});
+
+test('nor comes down beside itself', async () => {
+  const account = new Account();
+  const phone = await newPhone(account);
+  await phone.circuits.createCircuit('Blinky', board('w1'));
+  account.unheard = 1;
+  await phone.sync.syncNow();
+  await phone.sync.syncNow();
+  assert.equal(account.rows.length, 1);
+  assert.deepEqual(await names(phone), ['Blinky']);
+  assert.equal((await phone.circuits.listCircuits())[0].dirty, false);
+});
+
+test('changes that arrived, with their answers lost, aren’t another device’s', async () => {
+  const account = new Account();
+  account.add(board('w1'));
+  const phone = await newPhone(account);
+  const [{ id }] = await phone.circuits.listCircuits();
+  for (const more of [['w2'], ['w2', 'w3']]) {
+    await edit(phone, id, 'w1', ...more);
+    account.unheard = 1;
+    await phone.sync.syncNow();
+  }
+  await edit(phone, id, 'w1', 'w2', 'w3', 'w4');
+  await phone.sync.syncNow();
+  assert.deepEqual(phone.notes, []);
+  assert.deepEqual(await names(phone), ['Mine']);
+  assert.deepEqual(wires(account.rows[0].doc), ['w1', 'w2', 'w3', 'w4']);
+});
+
+test('nor after a long time offline since', async () => {
+  const account = new Account();
+  const phone = await newPhone(account);
+  const { id } = await phone.circuits.createCircuit('Blinky', board('w0'));
+  account.unheard = 1;
+  await phone.sync.syncNow();
+  account.offline = true;
+  for (let n = 1; n < 9; n++) {
+    await edit(phone, id, `w${n}`);
+    await phone.sync.push(id).catch(() => undefined);
+  }
+  account.offline = false;
+  await phone.sync.syncNow();
+  for (let n = 9; n < 18; n++) {
+    await edit(phone, id, `w${n}`);
+    account.unheard = n === 9 ? 1 : 0;
+    account.offline = n > 9;
+    await phone.sync.push(id).catch(() => undefined);
+  }
+  account.offline = false;
+  await phone.sync.syncNow();
+  assert.deepEqual(phone.notes, []);
+  assert.deepEqual(await names(phone), ['Blinky']);
+  assert.deepEqual(
+    account.rows.map((r) => wires(r.doc)),
+    [['w17']],
+  );
+});
+
+test('an answer with nothing in it isn’t an account with nothing in it', async () => {
+  const account = new Account();
+  account.add(board('w1'));
+  const phone = await newPhone(account);
+  account.empty = true;
+  await phone.sync.syncNow();
+  assert.deepEqual(await names(phone), ['Mine']);
+});
+
+test('a picture that didn’t come is asked for again', async () => {
+  const account = new Account();
+  account.add(board('w1'), { picture_path: 'me/r1.jpg' });
+  account.picture = async () => undefined;
+  const phone = await newPhone(account);
+  const [{ id }] = await phone.circuits.listCircuits();
+  assert.equal(await phone.circuits.readPicture(id), null);
+  account.picture = async () => 'data:image/jpeg;base64,AAAA';
+  await phone.sync.syncNow();
+  assert.equal(await phone.circuits.readPicture(id), 'data:image/jpeg;base64,AAAA');
+  account.picture = async () => assert.fail('asked for once more');
+  await phone.sync.syncNow();
+  assert.deepEqual(await names(phone), ['Mine']);
+});
+
+test('circuits an account without a name has already still show', async () => {
+  const account = new Account();
+  account.named = false;
+  const { storage } = await newPhone();
+  const list = [
+    { id: 'c1', name: 'Mine', owner: 'me' },
+    { id: 'c2', name: 'Made signed out', owner: null },
+  ];
+  await storage.setItem('circuits/list', JSON.stringify(list));
+  assert.deepEqual(await names(await newPhone(account, storage)), ['Made signed out', 'Mine']);
+});
+
+test('a phone that couldn’t be read as the app started shows its circuits once it can', async () => {
+  const { storage } = await newPhone();
+  await storage.setItem('circuits/list', JSON.stringify([{ id: 'c1', name: 'Mine', owner: null }]));
+  const read = storage.getItem.bind(storage);
+  storage.getItem = async (k) => {
+    if (k === 'circuits/list') throw new Error('disk I/O error');
+    return read(k);
+  };
+  const phone = await newPhone(new Account(), storage).catch((e) => e);
+  assert.ok(phone instanceof Error);
+  storage.getItem = read;
+  const { circuits } = globalThis.phones.at(-1);
+  for (let i = 0; i < 60 && (await circuits.listCircuits())[0]?.owner !== 'me'; i++)
+    await new Promise((done) => setTimeout(done, 100));
+  assert.deepEqual(
+    (await circuits.listCircuits()).map((c) => [c.name, c.owner]),
+    [['Mine', 'me']],
+  );
+});
+
+test('a new circuit has a name even when the list can’t be read', async () => {
+  const phone = await newPhone();
+  const later = await phone.from('circuits', '&later');
+  phone.storage.getItem = async () => {
+    throw new Error('blocked');
+  };
+  assert.equal(await later.freeName('Untitled circuit'), 'Untitled circuit');
+});

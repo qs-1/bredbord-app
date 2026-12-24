@@ -22,7 +22,7 @@ const STAND_INS = {
     'export const getAccount = () => ({ ready: true, session: { user: { id: "me" } }, profile: p.account.named ? { id: "me" } : null });' +
     'export const onAccountChange = () => () => undefined; export const idOf = (a) => a?.session?.user.id ?? null;',
   './supabase':
-    'export const supabase = p.account; export const fetchPicture = async () => null; export const pictureUrl = () => null;',
+    'export const supabase = p.account; export const fetchPicture = (url) => p.account.picture(url); export const pictureUrl = (path) => path;',
 };
 
 registerHooks({
@@ -63,6 +63,7 @@ export async function newPhone(account = new Account(), storage = new Storage())
   const from = (file, start = '') => import(new URL(`../src/${file}.ts?phone=${n}${start}`, import.meta.url).href);
   const circuits = await from('circuits');
   const sync = await from('sync');
+  Object.assign(p, { circuits, sync });
   const { DeskKeep } = await from('desk-keep');
   // Following the account starts by itself, and syncs once.
   await circuits.listCircuits();
@@ -106,6 +107,14 @@ export class Account {
   };
   /** Whether a name has been picked. */
   named = true;
+  /** How many of the next circuits sent arrive without the phone hearing that they did. */
+  unheard = 0;
+  /** Whether nothing gets there at all. */
+  offline = false;
+  /** Whether answers come back with nothing in them. */
+  empty = false;
+  /** What comes back when a circuit's picture is asked for. */
+  picture = async () => null;
   /** What the database says to a circuit it won't have, if it won't. */
   refuse = () => null;
   /** Whether the sign-in still holds. Without it the account answers with the public circuits only. */
@@ -189,6 +198,7 @@ class Query {
   }
   async run() {
     const { account } = this;
+    if (account.offline) return { data: null, error: { message: 'Network request failed' } };
     const refused = ['insert', 'update'].includes(this.op) && this.body.doc && account.refuse(this.body);
     if (refused) return { data: null, error: refused };
     const seen = account.signedIn ? account.rows : account.rows.filter((r) => r.visibility === 'public');
@@ -198,6 +208,11 @@ class Query {
       : seen.filter((r) => this.filters.every(([k, v]) => r[k] === v));
     if (this.op === 'update') for (const r of hit) account.change(r, this.body.doc ?? r.doc, this.body);
     if (this.op === 'delete') account.rows = account.rows.filter((r) => !hit.includes(r));
+    if (this.body.doc && account.unheard > 0) {
+      account.unheard--;
+      return { data: null, error: { message: 'Network request failed' } };
+    }
+    if (account.empty) return { data: null, error: null };
     const data = structuredClone(hit);
     if (this.op === 'select' && this.columns === 'doc') await account.whileFetching();
     return { data: this.one ? (data[0] ?? null) : data, error: null };

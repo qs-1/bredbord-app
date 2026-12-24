@@ -53,6 +53,13 @@ export interface CircuitInfo {
    * for likes and remixes too, so this is what tells a real change made on another device.
    */
   base?: string;
+  /**
+   * docHash of what's been sent to the account since the two last matched. An answer can be lost on the way back: what's
+   * found there then is this circuit, not another one or another device's.
+   */
+  sent?: string[];
+  /** Its picture in the account didn't come when it was last asked for. */
+  pictureLate?: boolean;
 }
 
 /**
@@ -140,10 +147,10 @@ export function onCircuitsChange(fn: () => void): () => void {
 }
 const tell = (): void => listeners.forEach((fn) => fn());
 
-async function writeList(list: CircuitInfo[]): Promise<void> {
+async function writeList(list: CircuitInfo[], quietly = false): Promise<void> {
   cache = list;
   await AsyncStorage.setItem(LIST, JSON.stringify(list));
-  tell();
+  if (!quietly) tell();
 }
 
 /** Records from before a field existed get its default. */
@@ -217,9 +224,9 @@ export async function localOf(remoteId: string): Promise<CircuitInfo | null> {
 
 const newId = (): string => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
-/** A name not already in the list: `base`, then `base 2`, `base 3`… */
+/** A name not already in the list, if that can be read: `base`, then `base 2`, `base 3`… */
 export async function freeName(base: string): Promise<string> {
-  const taken = new Set((await listCircuits()).map((c) => c.name));
+  const taken = new Set((await listCircuits().catch(() => [])).map((c) => c.name));
   let name = base;
   for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
   return name;
@@ -507,11 +514,22 @@ export async function markSynced(
             synced: done.synced,
             base: done.base ?? c.base,
             pictureUp: done.pictureUp ?? c.pictureUp,
+            sent: undefined,
             dirty: c.rev !== rev,
           }
         : c,
     ),
   );
+}
+
+/** About to be sent to the account as `hash`: see `sent`. Nobody has to hear of it, and with no room to note it, it goes anyway. */
+export async function markSent(id: string, hash: string): Promise<void> {
+  if ((await getCircuit(id))?.sent?.includes(hash)) return;
+  const list = await all();
+  await writeList(
+    list.map((c) => (c.id === id ? { ...c, sent: [...(c.sent ?? []), hash].slice(-5) } : c)),
+    true,
+  ).catch(() => undefined);
 }
 
 /** Circuits made while signed out join the account that signs in, deleted ones too. */
@@ -554,6 +572,7 @@ export function fromAccount(
     | 'base'
     | 'owner'
     | 'pictureCustom'
+    | 'pictureLate'
   > & {
     doc: unknown;
     picture: string | null;

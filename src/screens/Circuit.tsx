@@ -366,7 +366,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
   }, [id, example, remoteId, code, navigation, originalOf, idOf(account)]);
 
   useEffect(() => {
-    void load();
+    // The phone couldn't read its list of circuits.
+    load().catch(() => navigation.goBack());
     return onCircuitsChange(() => void load());
   }, [load]);
 
