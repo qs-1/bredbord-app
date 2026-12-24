@@ -23,6 +23,6 @@
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
     },
-    "plugins": ["expo-asset", "expo-font", "expo-secure-store", "@react-native-google-signin/google-signin", "./plugins/storage-limit"]
+    "plugins": ["expo-asset", "expo-font", "expo-secure-store", "@react-native-google-signin/google-signin", "./plugins/storage-limit", "./plugins/dead-connections"]
   }
 }

@@ -7,6 +7,7 @@ import 'react-native-url-polyfill/auto';
 import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { inTime } from './in-time';
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -44,6 +45,7 @@ const secureStorage = {
 export const supabase: SupabaseClient | null =
   URL && KEY
     ? createClient(URL, KEY, {
+        global: { fetch: inTime() },
         // On the website the session is the site's own (localStorage, under the site's key), so signing
         // in on any of its pages signs in on all of them.
         auth: {
@@ -109,7 +111,9 @@ export function pictureUrl(path: string | null, stamp?: string): string | null {
 export async function fetchPicture(url: string | null): Promise<string | null> {
   if (!url) return null;
   try {
-    const blob = await (await fetch(url)).blob();
+    const got = await inTime()(url);
+    if (!got.ok) return null;
+    const blob = await got.blob();
     return await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
