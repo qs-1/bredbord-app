@@ -118,6 +118,8 @@ interface DeskState {
   memory?: DeskMemory | null;
   cpu?: DeskCpu | null;
   code?: string | null;
+  /** What `code` opens is a terminal, with no code to it. */
+  terminal?: boolean;
   /** Settings of the one selected part; absent from desks built before they were sent. */
   options?: DeskOption[];
   /** The one selected part's pins, for its diagram. */
@@ -1298,7 +1300,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         }
       >
         <View>
-          {code !== null && <CodeButton runs={code} onOpen={() => setCodeOpen(true)} />}
+          {code !== null && <CodeButton runs={code} terminal={cs.terminal} onOpen={() => setCodeOpen(true)} />}
           {play && (
             <View style={s.option}>
               <Text style={s.optionLabel}>Screen</Text>
@@ -1314,17 +1316,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </View>
           )}
           {options.map((o) => (
-            <View key={o.id} style={s.option}>
+            <View key={`${cs.selection?.ref} ${o.id}`} style={s.option}>
               {o.look !== 'buttons' && <Text style={s.optionLabel}>{o.label}</Text>}
               {o.look === 'number' && o.number ? (
                 <Stepper spec={o.number} onChange={(value) => send({ type: 'option', id: o.id, value })} />
               ) : (
-                <LegacyScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  overScrollMode="never"
-                  contentContainerStyle={s.optionChoices}
-                >
+                <ChoiceRow at={o.look === 'toggles' ? -1 : o.choices.findIndex((c) => c.value === o.current)}>
                   {o.choices.map((c) =>
                     o.look === 'buttons' ? (
                       <Chip
@@ -1354,7 +1351,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                       />
                     ),
                   )}
-                </LegacyScrollView>
+                </ChoiceRow>
               )}
             </View>
           ))}
@@ -1462,6 +1459,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       {codeOpen && (
         <CodeScreen
           ref={codeScreen}
+          terminal={cs.terminal}
           title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
           send={send}
           onClose={() => {
@@ -1600,6 +1598,36 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         </View>
       )}
     </View>
+  );
+}
+
+/** Choices in a row that slides, with the one that's chosen (`at`) in sight when it comes up. */
+function ChoiceRow({ at, children }: { at: number; children: React.ReactNode[] }) {
+  const row = useRef<React.ComponentRef<typeof LegacyScrollView>>(null);
+  const shown = useRef(false);
+  return (
+    <LegacyScrollView
+      ref={row}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      overScrollMode="never"
+      contentContainerStyle={s.optionChoices}
+    >
+      {children.map((child, i) => (
+        <View
+          key={i}
+          onLayout={(e) => {
+            if (i !== at || shown.current) return;
+            shown.current = true;
+            // Some of the one before it shows that there are more.
+            const x = e.nativeEvent.layout.x - 40;
+            if (x > 0) row.current?.scrollTo({ x, animated: false });
+          }}
+        >
+          {child}
+        </View>
+      ))}
+    </LegacyScrollView>
   );
 }
 
@@ -1885,7 +1913,7 @@ const s = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: C.line,
   },
-  optionLabel: { width: 92, fontFamily: F.regular, fontSize: 13, color: C.ink2, paddingLeft: 16 },
+  optionLabel: { width: 92, flexShrink: 0, fontFamily: F.regular, fontSize: 13, color: C.ink2, paddingLeft: 16 },
   optionChoices: { gap: 6, paddingRight: 16, alignItems: 'center' },
   rail: {
     position: 'absolute',
