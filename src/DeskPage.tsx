@@ -5,6 +5,7 @@ import { forwardRef, useImperativeHandle, useRef } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { useAssets } from 'expo-asset';
+import { Pass } from './pass';
 import { TEST_BUILD } from './test-build';
 
 export interface DeskPageHandle {
@@ -31,6 +32,7 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       web.current?.injectJavaScript(`window.bredbord&&window.bredbord.send(${JSON.stringify(message)});true;`);
     },
   }));
+  const pass = useRef(new Pass()).current;
   const uri = assets?.[0]?.localUri;
   if (!uri) return null;
   return (
@@ -49,7 +51,11 @@ export const DeskPage = forwardRef<DeskPageHandle, DeskPageProps>(function DeskP
       setBuiltInZoomControls={false}
       textZoom={100}
       style={style}
-      onMessage={(e) => onMessage(e.nativeEvent.data)}
+      onLoadStart={() => pass.reset()}
+      onMessage={(e) => {
+        const data = pass.own(e.nativeEvent.data);
+        if (data !== null) onMessage(data);
+      }}
     />
   );
 });

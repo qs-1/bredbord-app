@@ -35,6 +35,7 @@ const NAMES: Record<string, string> = {
   'dip-switch-8': 'DIP switch',
   nano: 'Arduino Nano',
   pico: 'Raspberry Pi Pico',
+  esp32: 'ESP32 board (NodeMCU-32S)',
   'lcd-1602': 'LCD',
   'tft-st7735': 'TFT screen',
   'i2s-amp': 'I2S amplifier',
@@ -63,6 +64,7 @@ function refPrefix({ kind, ref }: { kind: string; ref?: string }): string {
     case 'dip':
     case 'nano':
     case 'pico':
+    case 'esp32':
     case 'lcd':
     case 'tft':
     case 'amp':

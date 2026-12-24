@@ -19,6 +19,7 @@ export const EXAMPLES: { name: string }[] = [
   { name: 'Low-pass filter' },
   { name: 'Fuzz pedal' },
   { name: '6502 with BASIC' },
+  { name: 'WiFi lamp' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */

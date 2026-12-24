@@ -108,6 +108,9 @@ interface DeskState {
   knob?: number | null;
   /** Set when the selected part is a Pico drawing on a screen, or that screen: its program's name and keys. */
   play?: { name: string; keys: PadKey[] } | null;
+  /** Set when the selected part is a board with WiFi: how it's doing on it. And whether its web page is open. */
+  wifi?: { text: string } | null;
+  page?: boolean;
   /** How many probes are on the desk. */
   probes?: number;
   /** How many notes are on the board, whether they're showing, and whether Note waits for a hole to be tapped. */
@@ -774,8 +777,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     if (!task) setPlacing(null);
   }, [task]);
   const showCard = !!selection && !task && !partsOpen;
-  // Pause, Step and the speed, only while the circuit runs and nothing's being put down.
-  const stripOn = state.on && !state.task && !framing;
+  // Pause, Step and the speed, only while the circuit runs, nothing's being put down and no board's web page is over it.
+  const stripOn = state.on && !state.task && !framing && !state.page;
   const speedLabel = SPEEDS.find((x) => x.scale === (state.scale ?? 1))?.label ?? 'Real time';
 
   // Back shuts what's open, one thing at a time, and then leaves.
@@ -783,6 +786,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (framing) cancelFraming();
       else if (playing) setPlaying(false);
+      else if (state.page) send({ type: 'page', on: false });
       else if (speeds) setSpeeds(false);
       else if (probesOpen) setProbesOpen(false);
       else if (problemsOpen) setProblemsOpen(false);
@@ -800,6 +804,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   }, [
     framing,
     playing,
+    state.page,
     speeds,
     probesOpen,
     problemsOpen,
@@ -840,6 +845,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   useEffect(() => {
     if (!play) setPlaying(false);
   }, [!play]);
+  const wifi = one ? (cs.wifi ?? null) : null;
   const memory = one ? (cs.memory ?? null) : null;
   const cpu = one ? (cs.cpu ?? null) : null;
   const code = one ? (cs.code ?? null) : null;
@@ -858,7 +864,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       CARD_HEAD +
       (sub ? CARD_SUB : 0) +
       (warning ? WARN_ROW : 0) +
-      (options.length + (knob !== null ? 1 : 0)) * OPTION_ROW +
+      (options.length + (knob !== null ? 1 : 0) + (wifi ? 1 : 0)) * OPTION_ROW +
       (play ? OPTION_ROW : 0) +
       (pins ? PINS_ROW : 0) +
       (memory ? memoryHeight(memory) : 0) +
@@ -883,6 +889,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     sub,
     !!warning,
     knob !== null,
+    !!wifi,
     !!play,
     memory && memoryHeight(memory),
     !!cpu,
@@ -1305,6 +1312,24 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             <View style={s.option}>
               <Text style={s.optionLabel}>Screen</Text>
               <Chip label="Full screen" onPress={() => setPlaying(true)} />
+            </View>
+          )}
+          {wifi && (
+            <View style={s.option}>
+              <Text style={s.optionLabel}>WiFi</Text>
+              <Text style={s.wifi} numberOfLines={2}>
+                {wifi.text}
+              </Text>
+              <View style={{ paddingRight: 16 }}>
+                <Chip
+                  label="Web page"
+                  onPress={() => {
+                    // It takes the card's place at the bottom, with the board in view above it.
+                    send({ type: 'page', on: true });
+                    send({ type: 'deselect' });
+                  }}
+                />
+              </View>
             </View>
           )}
           {knob !== null && (
@@ -1914,6 +1939,7 @@ const s = StyleSheet.create({
     borderTopColor: C.line,
   },
   optionLabel: { width: 92, flexShrink: 0, fontFamily: F.regular, fontSize: 13, color: C.ink2, paddingLeft: 16 },
+  wifi: { flex: 1, fontFamily: F.regular, fontSize: 13, color: C.ink },
   optionChoices: { gap: 6, paddingRight: 16, alignItems: 'center' },
   rail: {
     position: 'absolute',
