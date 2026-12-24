@@ -2,6 +2,13 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.8.0
+
+- New part: the ESP32, a board with WiFi that runs MicroPython
+- The web page its program serves opens over the desk, with the circuit in view above it: tap the ESP32, then Web page
+- Works with the screens, lights, sensors and motors you already have
+- New example: WiFi lamp, a ring of lights you set from its own web page
+
 ## 0.7.0
 
 - New example: 6502 with BASIC, a computer on breadboards that runs Microsoft BASIC, which you type into through a terminal
