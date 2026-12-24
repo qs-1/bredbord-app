@@ -111,6 +111,14 @@ export class Account {
   unheard = 0;
   /** Whether nothing gets there at all. */
   offline = false;
+  /** How many of the next documents asked for don't come. */
+  unread = 0;
+  /** How many of the next circuits to delete aren't. */
+  undeleted = 0;
+  /** What the person does between a circuit arriving in the account and the phone hearing of it, once. */
+  onceSent = null;
+  /** The same while the list of circuits is on its way down. */
+  onceListing = null;
   /** Whether answers come back with nothing in them. */
   empty = false;
   /** What comes back when a circuit's picture is asked for. */
@@ -198,7 +206,10 @@ class Query {
   }
   async run() {
     const { account } = this;
-    if (account.offline) return { data: null, error: { message: 'Network request failed' } };
+    const failed = { data: null, error: { message: 'Network request failed' } };
+    if (account.offline) return failed;
+    if (this.op === 'delete' && account.undeleted > 0) return (account.undeleted--, failed);
+    if (this.op === 'select' && this.columns === 'doc' && account.unread > 0) return (account.unread--, failed);
     const refused = ['insert', 'update'].includes(this.op) && this.body.doc && account.refuse(this.body);
     if (refused) return { data: null, error: refused };
     const seen = account.signedIn ? account.rows : account.rows.filter((r) => r.visibility === 'public');
@@ -210,8 +221,12 @@ class Query {
     if (this.op === 'delete') account.rows = account.rows.filter((r) => !hit.includes(r));
     if (this.body.doc && account.unheard > 0) {
       account.unheard--;
-      return { data: null, error: { message: 'Network request failed' } };
+      return failed;
     }
+    const now = this.body.doc ? 'onceSent' : this.columns.startsWith('id, link_code') ? 'onceListing' : null;
+    const act = now && account[now];
+    if (now) account[now] = null;
+    await act?.();
     if (account.empty) return { data: null, error: null };
     const data = structuredClone(hit);
     if (this.op === 'select' && this.columns === 'doc') await account.whileFetching();

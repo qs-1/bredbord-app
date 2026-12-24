@@ -54,10 +54,12 @@ export interface CircuitInfo {
    */
   base?: string;
   /**
-   * docHash of what's been sent to the account since the two last matched. An answer can be lost on the way back: what's
-   * found there then is this circuit, not another one or another device's.
+   * What's been sent to the account since the two last matched: docHash of a change, `rowHash` of a new circuit. An answer
+   * can be lost on the way back: what's found there then is this circuit, not another one or another device's.
    */
   sent?: string[];
+  /** Fills the space the account's answer will need, so a circuit that went up can always be marked so. */
+  room?: string;
   /** Its picture in the account didn't come when it was last asked for. */
   pictureLate?: boolean;
 }
@@ -498,16 +500,20 @@ export async function setGone(list: Gone[]): Promise<void> {
   await AsyncStorage.setItem(GONE, JSON.stringify(list));
 }
 
-/** Saved to the account as it was at `rev`: still changed if it changed again meanwhile. */
+/**
+ * Saved to the account as it was at `rev`: still changed if it changed again meanwhile. `was` is its id there when it was
+ * sent: deleted and brought back since, it's a new circuit, and the answer is about the old one.
+ */
 export async function markSynced(
   id: string,
   rev: number,
   done: Pick<CircuitInfo, 'remote' | 'synced' | 'base'> & { pictureUp?: number },
+  was: string | undefined,
 ): Promise<void> {
   const list = await all();
   await writeList(
     list.map((c) =>
-      c.id === id
+      c.id === id && c.remote?.id === was
         ? {
             ...c,
             remote: done.remote,
@@ -515,6 +521,7 @@ export async function markSynced(
             base: done.base ?? c.base,
             pictureUp: done.pictureUp ?? c.pictureUp,
             sent: undefined,
+            room: undefined,
             dirty: c.rev !== rev,
           }
         : c,
@@ -522,14 +529,25 @@ export async function markSynced(
   );
 }
 
-/** About to be sent to the account as `hash`: see `sent`. Nobody has to hear of it, and with no room to note it, it goes anyway. */
-export async function markSent(id: string, hash: string): Promise<void> {
-  if ((await getCircuit(id))?.sent?.includes(hash)) return;
+/** `sent` for a new circuit: its document, and what tells it from another one made from the same example. */
+export const rowHash = (row: { title: string; description: string; tags: string[]; visibility: string }, doc: string) =>
+  docHash([row.title, row.description, row.tags, row.visibility, doc]);
+/** More than an account's answer adds to a circuit's line in the list. */
+const ROOM = ' '.repeat(300);
+
+/** About to be sent to the account as `hash`: see `sent`. Nobody has to hear of it. False if there's no room to note it. */
+export async function markSent(id: string, hash: string, isNew = false): Promise<boolean> {
+  if ((await getCircuit(id))?.sent?.includes(hash)) return true;
+  const room = isNew ? { room: ROOM } : {};
   const list = await all();
-  await writeList(
-    list.map((c) => (c.id === id ? { ...c, sent: [...(c.sent ?? []), hash].slice(-5) } : c)),
-    true,
-  ).catch(() => undefined);
+  const next = list.map((c) => (c.id === id ? { ...c, ...room, sent: [...(c.sent ?? []), hash].slice(-5) } : c));
+  try {
+    await writeList(next, true);
+    return true;
+  } catch {
+    if (cache === next) cache = list;
+    return false;
+  }
 }
 
 /** Circuits made while signed out join the account that signs in, deleted ones too. */

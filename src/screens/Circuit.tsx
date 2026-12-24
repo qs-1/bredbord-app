@@ -322,13 +322,14 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     }
     // One of the user's own, opened from Community, a profile or a link: the one on this phone, if it's here.
     const me = idOf(getAccount());
-    const here = !id && remoteId ? await localOf(remoteId) : null;
+    // Somebody's shared circuit can be looked at even where the phone can't read its own.
+    const here = !id && remoteId ? await localOf(remoteId).catch(() => null) : null;
     const localId = id ?? (here && here.remote?.owner === me ? here.id : undefined);
     if (!localId && (remoteId || code)) {
       // By id, the details only: the circuit itself is fetched when opened, remixed, or viewed as a schematic.
       const r = await (remoteId ? getSharedInfo(remoteId) : getShared({ code })).catch(() => null);
       if (!r) return setMissing(true);
-      const mineHere = r.owner === me ? await localOf(r.id) : null;
+      const mineHere = r.owner === me ? await localOf(r.id).catch(() => null) : null;
       if (mineHere) return navigation.replace('Circuit', { id: mineHere.id, remote: r.id, dir: 0 });
       setC({
         name: r.title,

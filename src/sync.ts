@@ -28,6 +28,7 @@ import {
   readCircuit,
   readGone,
   readPicture,
+  rowHash,
   setGone,
   setOwner,
   whenKeptAsCopy,
@@ -110,12 +111,19 @@ async function pushOne(id: string): Promise<void> {
 
   let remote = info.remote?.owner === me.uid ? info.remote : null;
   let stamp = '';
+  let isNew = false;
   const ours = docHash(doc);
   // Only the picture is new: the circuit itself isn't sent, so a newer one from another device is never
   // written over (it comes down instead).
   if (remote && !info.dirty) {
     const sent = pictureToSend(info) ? await sendPicture(info, remote.id, me.uid, info.synced) : null;
-    if (sent) await markSynced(id, rev, { remote, synced: sent, pictureUp: info.picture, base: info.base ?? ours });
+    if (sent)
+      await markSynced(
+        id,
+        rev,
+        { remote, synced: sent, pictureUp: info.picture, base: info.base ?? ours },
+        remote.id,
+      );
     return;
   }
   if (remote) {
@@ -168,11 +176,15 @@ async function pushOne(id: string): Promise<void> {
   if (!remote) {
     // Sent before, with no answer: it may have arrived all the same.
     if (info.sent?.length) {
-      await pull(me.uid);
+      const readAll = await pull(me.uid);
       const now = await getCircuit(id);
-      if (now?.remote && now.remote.id !== info.remote?.id) return pushOne(id);
+      if (!now) return;
+      if (now.remote && now.remote.id !== info.remote?.id) return pushOne(id);
+      if (!readAll) throw new Error('No answer');
     }
-    await markSent(id, ours);
+    // With no room to say afterwards that it's there, it would be sent as a new one again and again.
+    if (!(await markSent(id, rowHash(fields, ours), true)))
+      throw new NoRoom(`This phone is full, so “${info.name}” can’t be saved to your account`);
     let { data, error } = await sb
       .from('circuits')
       .insert({ ...writeFields, remix_of: info.remixOf?.remote ?? null, is_remix: !!info.remixOf })
@@ -192,13 +204,20 @@ async function pushOne(id: string): Promise<void> {
     if (!data) throw new Error('Circuit could not be saved');
     remote = { id: data.id as string, code: data.link_code as string, owner: me.uid };
     stamp = data.updated_at as string;
+    isNew = true;
   }
 
   // Before the picture, which can take a while to send: with the connection lost on the way, the circuit would be taken
   // for one that isn't in the account yet, or for one changed on another device.
-  await markSynced(id, rev, { remote, synced: stamp, base: ours });
+  await markSynced(id, rev, { remote, synced: stamp, base: ours }, info.remote?.id);
+  if ((await getCircuit(id))?.remote?.id !== remote.id) {
+    // Deleted here while it was on its way, so what arrived as new is deleted there.
+    if (!isNew) return;
+    await setGone([...(await readGone()), remote]);
+    return flushGone(me.uid);
+  }
   const sent = pictureToSend(info) ? await sendPicture(info, remote.id, me.uid, stamp) : null;
-  if (sent) await markSynced(id, rev, { remote, synced: sent, pictureUp: info.picture, base: ours });
+  if (sent) await markSynced(id, rev, { remote, synced: sent, pictureUp: info.picture, base: ours }, remote.id);
 }
 
 /** The phone has a picture of it the account hasn't got yet. */
@@ -264,9 +283,9 @@ async function flushGone(uid: string): Promise<void> {
   if (left.length !== gone.length) await setGone(left);
 }
 
-/** Brings down what the account has that the phone doesn't, or has newer. */
-async function pull(uid: string): Promise<void> {
-  if (!supabase) return;
+/** Brings down what the account has that the phone doesn't, or has newer. False if one that isn't here couldn't be read. */
+async function pull(uid: string): Promise<boolean> {
+  if (!supabase) return false;
   const sb = supabase;
   await stillIn(uid);
   // Recheck on pulls so the flag starts syncing after the migration is applied.
@@ -295,23 +314,29 @@ async function pull(uid: string): Promise<void> {
       await dropDeletedElsewhere(c.id);
 
   let left = false;
+  let readAll = true;
   for (const r of rows) {
     if (gone.has(r.id as string)) continue;
     const here = mine.find((c) => c.remote?.id === r.id);
-    if (here && (here.dirty || (here.synced === r.updated_at && !here.pictureLate))) continue;
+    if (here?.dirty) continue;
+    // Its picture didn't come the last time, unless there's a newer one here to go up.
+    if (here && here.synced === r.updated_at && (!here.pictureLate || pictureToSend(here))) continue;
     const { data: full } = await sb.from('circuits').select('doc').eq('id', r.id).single();
-    if (!full?.doc) continue;
+    if (!full?.doc) {
+      if (!here) readAll = false;
+      continue;
+    }
     const base = docHash(full.doc);
     const remote = { id: r.id as string, code: r.link_code as string, owner: uid };
     // Sent from here, and the answer never came: it's that one, which goes up again as it is by now.
+    const hash = rowHash(r as unknown as Parameters<typeof rowHash>[0], base);
     const sent = here
-      ? []
-      : (await allCircuits()).filter(
-          (c) => c.owner === uid && c.sent?.includes(base) && !(c.remote && online.has(c.remote.id)),
+      ? undefined
+      : (await allCircuits()).find(
+          (c) => c.owner === uid && c.sent?.includes(hash) && !(c.remote && online.has(c.remote.id)),
         );
-    if (sent.length) {
-      const it = sent.find((c) => c.name === r.title) ?? sent[0];
-      await markSynced(it.id, -1, { remote, synced: r.updated_at as string, base });
+    if (sent) {
+      await markSynced(sent.id, -1, { remote, synced: r.updated_at as string, base }, sent.remote?.id);
       continue;
     }
     const picture = await fetchPicture(pictureUrl(r.picture_path as string | null, r.updated_at as string));
@@ -355,6 +380,7 @@ async function pull(uid: string): Promise<void> {
     });
   }
   noRoom(left ? 'There’s no room here for some of the circuits in your account' : null);
+  return readAll;
 }
 
 /** What the account wouldn't take, and how it was then: it isn't sent again until it has changed. */
@@ -368,7 +394,12 @@ async function pushChanged(uid: string): Promise<void> {
     } catch (e) {
       // A limit or a rule said no: say so once; being offline just waits for next time.
       const text = (e as { message?: string } | null)?.message ?? '';
-      if (e instanceof NoRoom) noRoom(text);
+      if (e instanceof NoRoom) {
+        // The phone is full, not the account: what's in the account already can still go.
+        noRoom(text);
+        pushSoon(30000);
+        continue;
+      }
       // The database's own check on a circuit, which is how big it is: the others can still go.
       if (/violates check constraint/.test(text)) {
         refused.set(c.id, c.rev);
