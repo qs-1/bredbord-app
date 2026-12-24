@@ -107,6 +107,30 @@ const BIN = 'circuits/bin';
 const docKey = (id: string): string => `circuits/doc/${id}`;
 const pictureKey = (id: string): string => `circuits/picture/${id}`;
 
+/**
+ * A list kept in the phone's storage, empty if there's none yet. Throws when the phone can't read it, after a few tries:
+ * taken for an empty one it would be written back as that, with every circuit gone from it.
+ */
+async function readList<T>(key: string): Promise<T[]> {
+  for (let tries = 1; ; tries++) {
+    let text: string | null;
+    try {
+      await importSiteCircuits();
+      text = await AsyncStorage.getItem(key);
+    } catch (e) {
+      if (tries === 3) throw e;
+      await new Promise((again) => setTimeout(again, 100 * tries));
+      continue;
+    }
+    try {
+      const list = JSON.parse(text ?? '[]') as unknown;
+      return Array.isArray(list) ? (list as T[]) : [];
+    } catch {
+      return [];
+    }
+  }
+}
+
 const listeners = new Set<() => void>();
 let cache: CircuitInfo[] | null = null;
 
@@ -147,15 +171,8 @@ function upgrade(c: Partial<CircuitInfo> & { id: string; name: string }): Circui
 }
 
 async function all(): Promise<CircuitInfo[]> {
-  if (!cache) {
-    try {
-      const raw = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(LIST)) ?? '[]') as CircuitInfo[];
-      cache = raw.map(upgrade);
-    } catch {
-      cache = [];
-    }
-  }
-  return cache;
+  // Someone else may have read it, and changed it, meanwhile.
+  return cache ?? (await readList<CircuitInfo>(LIST).then((list) => (cache ??= list.map(upgrade))));
 }
 
 // Whose circuits show: set by sync.ts once the saved sign-in has been read. Until then the list waits,
@@ -172,7 +189,6 @@ export function setOwner(next: string | null): void {
   ownerKnown();
   tell();
 }
-export const currentOwner = (): string | null => owner;
 
 /** The circuits that show: the signed-in account's, or the phone's own when signed out. Newest change first. */
 export async function listCircuits(): Promise<CircuitInfo[]> {
@@ -410,14 +426,7 @@ export interface Binned {
 let binCache: Binned[] | null = null;
 
 async function bin(): Promise<Binned[]> {
-  if (!binCache) {
-    try {
-      binCache = JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(BIN)) ?? '[]') as Binned[];
-    } catch {
-      binCache = [];
-    }
-  }
-  return binCache;
+  return binCache ?? (await readList<Binned>(BIN).then((list) => (binCache ??= list)));
 }
 
 async function writeBin(list: Binned[]): Promise<void> {
@@ -477,13 +486,7 @@ async function dropCircuit(id: string): Promise<void> {
 // ---------- For sync.ts ----------
 
 export type Gone = NonNullable<CircuitInfo['remote']>;
-export async function readGone(): Promise<Gone[]> {
-  try {
-    return JSON.parse((await importSiteCircuits(), await AsyncStorage.getItem(GONE)) ?? '[]') as Gone[];
-  } catch {
-    return [];
-  }
-}
+export const readGone = (): Promise<Gone[]> => readList<Gone>(GONE);
 export async function setGone(list: Gone[]): Promise<void> {
   await AsyncStorage.setItem(GONE, JSON.stringify(list));
 }

@@ -406,3 +406,118 @@ test('a circuit changed on both sides of one browser is kept twice', async () =>
   await run(again());
   assert.equal(read('circuits/list').length, 2);
 });
+
+test('a connection lost while its picture goes up doesn’t put a circuit in the account twice', async () => {
+  const account = new Account();
+  const phone = await newPhone(account);
+  const { id } = await phone.circuits.createCircuit('Blinky', board('w1'));
+  await phone.circuits.savePicture(id, 'data:image/jpeg;base64,AAAA');
+  account.whileUploading = async () => {
+    throw new Error('Network request failed');
+  };
+  await phone.sync.syncNow();
+  account.whileUploading = async () => undefined;
+  await phone.sync.syncNow();
+  assert.deepEqual(
+    account.rows.map((r) => [r.title, !!r.picture_path]),
+    [['Blinky', true]],
+  );
+  assert.equal((await phone.circuits.listCircuits()).length, 1);
+});
+
+test('nor makes the phone’s own changes look like another device’s', async () => {
+  const account = new Account();
+  account.add(board('w1'));
+  const phone = await newPhone(account);
+  const [{ id }] = await phone.circuits.listCircuits();
+  const edit = async (...ids) => {
+    const { text } = await phone.circuits.openCircuit(id);
+    await phone.circuits.saveCircuit(id, board(...ids), text);
+  };
+  await edit('w1', 'w2');
+  await phone.circuits.savePicture(id, 'data:image/jpeg;base64,AAAA');
+  account.whileUploading = async () => {
+    throw new Error('Network request failed');
+  };
+  await phone.sync.syncNow();
+  account.whileUploading = async () => undefined;
+  await edit('w1', 'w2', 'w3');
+  await phone.sync.syncNow();
+  assert.deepEqual(phone.notes, []);
+  assert.deepEqual(
+    (await phone.circuits.listCircuits()).map((c) => c.name),
+    ['Mine'],
+  );
+  assert.deepEqual(wires(account.rows[0].doc), ['w1', 'w2', 'w3']);
+});
+
+test('a list the phone couldn’t read isn’t taken for an empty one', async () => {
+  const account = new Account();
+  const first = await newPhone(account);
+  for (const name of ['One', 'Two', 'Three']) await first.circuits.createCircuit(name, board('w1'));
+  await first.circuits.deleteCircuit((await first.circuits.listCircuits()).find((c) => c.name === 'Three').id);
+  /** The app started again on the same phone, its storage failing `times` over for each of the lists. */
+  const again = async (times) => {
+    const phone = await newPhone(account, first.storage);
+    const read = first.storage.getItem.bind(first.storage);
+    const failed = new Map();
+    first.storage.getItem = async (k) => {
+      const n = failed.get(k) ?? 0;
+      if (!k.startsWith('circuits/doc/') && n < times) {
+        failed.set(k, n + 1);
+        throw new Error('disk I/O error');
+      }
+      return read(k);
+    };
+    const circuits = await phone.from('circuits', '&later');
+    circuits.setOwner('me');
+    return { circuits, done: () => (first.storage.getItem = read) };
+  };
+  const names = async (circuits) => (await circuits.listCircuits()).map((c) => c.name).sort();
+
+  // Once, and it's read again.
+  const once = await again(1);
+  assert.deepEqual(await names(once.circuits), ['One', 'Two']);
+  once.done();
+
+  // Every time, and nothing is written over it.
+  const always = await again(Infinity);
+  await assert.rejects(always.circuits.createCircuit('Four', board('w1')));
+  await assert.rejects(always.circuits.listBin());
+  always.done();
+  await always.circuits.createCircuit('Five', board('w1'));
+  assert.deepEqual(await names(always.circuits), ['Five', 'One', 'Two']);
+  assert.equal((await always.circuits.listBin()).length, 1);
+});
+
+test('a circuit too big for the account doesn’t keep the others out of it, and is said once', async () => {
+  const account = new Account();
+  account.refuse = ({ title }) => (title === 'Huge' ? { code: '23514', message: 'violates check constraint' } : null);
+  const phone = await newPhone(account);
+  const { id } = await phone.circuits.createCircuit('Huge', board('w1'));
+  await phone.circuits.createCircuit('After', board('w1'));
+  await phone.sync.syncNow();
+  await phone.sync.syncNow();
+  assert.deepEqual(
+    account.rows.map((r) => r.title),
+    ['After'],
+  );
+  assert.deepEqual(phone.notes, ['“Huge” is too big for your account. It’s still on this phone']);
+  // Made smaller, it goes.
+  account.refuse = () => null;
+  const { text } = await phone.circuits.openCircuit(id);
+  await phone.circuits.saveCircuit(id, board(), text);
+  await phone.sync.syncNow();
+  assert.equal(account.rows.length, 2);
+});
+
+test('circuits stay the phone’s own until the account they’d join has a name', async () => {
+  const account = new Account();
+  account.named = false;
+  const { storage } = await newPhone();
+  await storage.setItem('circuits/list', JSON.stringify([{ id: 'c1', name: 'Mine', owner: null }]));
+  const shown = async () => (await (await newPhone(account, storage)).circuits.listCircuits()).map((c) => c.owner);
+  assert.deepEqual(await shown(), [null]);
+  account.named = true;
+  assert.deepEqual(await shown(), ['me']);
+});

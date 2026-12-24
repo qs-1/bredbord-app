@@ -182,15 +182,11 @@ async function pushOne(id: string): Promise<void> {
     stamp = data.updated_at as string;
   }
 
-  let pictureUp = info.pictureUp;
-  if (pictureToSend(info) || !info.remote) {
-    const sent = await sendPicture(info, remote.id, me.uid, stamp);
-    if (sent) {
-      stamp = sent;
-      pictureUp = info.picture;
-    }
-  }
-  await markSynced(id, rev, { remote, synced: stamp, pictureUp, base: ours });
+  // Before the picture, which can take a while to send: with the connection lost on the way, the circuit would be taken
+  // for one that isn't in the account yet, or for one changed on another device.
+  await markSynced(id, rev, { remote, synced: stamp, base: ours });
+  const sent = pictureToSend(info) ? await sendPicture(info, remote.id, me.uid, stamp) : null;
+  if (sent) await markSynced(id, rev, { remote, synced: sent, pictureUp: info.picture, base: ours });
 }
 
 /** The phone has a picture of it the account hasn't got yet. */
@@ -333,15 +329,24 @@ async function pull(uid: string): Promise<void> {
   noRoom(left ? 'There’s no room here for some of the circuits in your account' : null);
 }
 
+/** What the account wouldn't take, and how it was then: it isn't sent again until it has changed. */
+const refused = new Map<string, number>();
+
 async function pushChanged(uid: string): Promise<void> {
   for (const c of await allCircuits()) {
-    if (c.owner !== uid || !(c.dirty || (c.remote && pictureToSend(c)))) continue;
+    if (c.owner !== uid || !(c.dirty || (c.remote && pictureToSend(c))) || refused.get(c.id) === c.rev) continue;
     try {
       await push(c.id);
     } catch (e) {
       // A limit or a rule said no: say so once; being offline just waits for next time.
-      const text = e instanceof Error ? e.message : ((e as { message?: string })?.message ?? '');
+      const text = (e as { message?: string } | null)?.message ?? '';
       if (e instanceof NoRoom) noRoom(text);
+      // The database's own check on a circuit, which is how big it is: the others can still go.
+      if (/violates check constraint/.test(text)) {
+        refused.set(c.id, c.rev);
+        note(`“${c.name}” is too big for your account. It’s still on this phone`);
+        continue;
+      }
       if (/Too many|most circuits/.test(text)) note(text);
       // Couldn't reach the account: try again in a while, not only at the next change.
       else pushSoon(30000);
@@ -406,13 +411,15 @@ async function follow(a: Account): Promise<void> {
     if (last && shownFor === undefined) setOwner(last);
     return;
   }
-  const uid = a.session?.user.id ?? null;
-  if (uid !== shownFor) {
-    shownFor = uid;
-    if (uid) await adopt(uid);
-    setOwner(uid);
+  const uid = a.session?.user.id;
+  // Until a name is picked nothing is the account's yet.
+  const who = uid && a.profile ? uid : null;
+  if (who !== shownFor) {
+    shownFor = who;
+    if (who) await adopt(who);
+    setOwner(who);
   }
-  if (uid && a.profile) void syncNow();
+  if (who) void syncNow();
 }
 
 if (supabase) {
