@@ -39,9 +39,8 @@ import {
   exampleParts,
   exampleBoardsNow,
   examplePartsNow,
-  examplePictureNow,
+  examplePicture,
   readExampleDoc,
-  readExamplePicture,
 } from '../examples';
 import { saveCsvToFile } from '../files';
 import { partsCsv } from '../csv';
@@ -51,7 +50,7 @@ import { Icon, type IconName } from '../Px';
 import { ShareSheet, VISIBILITY } from '../ShareSheet';
 import { SchematicModal } from '../SchematicModal';
 import { SignInSheet } from '../SignIn';
-import { linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
+import { fetchPicture, linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
 import { ARRIVE, Button, Chip, FadeImage, IconButton, Person } from '../ui';
 import { ago } from './Home';
@@ -87,7 +86,7 @@ function shownNow(p: Screens['Circuit']): Shown | null {
     const e = EXAMPLES[p.example];
     const parts = examplePartsNow(p.example);
     if (!e || !parts) return null;
-    const picture = examplePictureNow(p.example) ?? null;
+    const picture = examplePicture(p.example);
     return {
       name: e.name,
       description: '',
@@ -140,7 +139,6 @@ function warm(n: Stop): void {
     if (url) void Image.prefetch(url);
   } else if (n.id) void readPicture(n.id);
   else if (n.example !== undefined) {
-    void readExamplePicture(n.example);
     void exampleParts(n.example);
   }
 }
@@ -280,7 +278,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
           return setFrom({
             name: remix.name,
             by: 'Bredbord',
-            picture: await readExamplePicture(index),
+            picture: examplePicture(index),
             open: () => navigation.push('Circuit', { example: index }),
           });
       }
@@ -313,7 +311,7 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
         description: '',
         tags: autoTags(parts),
         parts,
-        picture: examplePictureNow(example) ?? (await readExamplePicture(example)),
+        picture: examplePicture(example),
         info: null,
         remote: null,
       });
@@ -448,7 +446,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       description: c.description,
       remixOf: { name: c.name, by: 'Bredbord' },
     });
-    if (c.picture) await savePicture(info.id, c.picture);
+    // Where it can't be read, the desk takes one on the way out.
+    const picture = await fetchPicture(c.picture);
+    if (picture) await savePicture(info.id, picture);
     navigation.navigate('Workbench', { id: info.id, name: info.name });
   };
 

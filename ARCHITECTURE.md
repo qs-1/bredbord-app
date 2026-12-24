@@ -26,8 +26,8 @@ The app sends a document to load, a tool, a wire colour, power on or off. The de
 (what's selected, the tool, undo and redo), the document after each change, and problems with the
 circuit, which show at the top of the desk.
 
-`ExampleMaker.tsx` opens a hidden desk once, on first run, to make the built-in examples' pictures
-and part lists (`examples.ts`).
+`ExampleMaker.tsx` opens a hidden desk once, on first run, to make the built-in examples'
+part lists (`examples.ts`); their pictures are the website's, put in the app by `build:desk`.
 
 ## In a browser
 
@@ -79,7 +79,8 @@ only the publishable key, and the database decides what anyone may read or write
   seconds after the last edit, or at once when leaving the desk. The account's copies come down on
   sign-in, when the app comes back to the front, and on pull to refresh. Each circuit counts its
   changes (`rev`), so an upload that raced an edit leaves it marked changed. Deletions made offline
-  are remembered and sent later. The newest edit wins.
+  are remembered and sent later. Changed on two devices, the phone's stays and the other is kept beside it as a
+  copy.
 - `community.ts`: who can open a circuit (only me, anyone with the link, public), the Community
   feed, likes, reports, remixes and people's pages.
 

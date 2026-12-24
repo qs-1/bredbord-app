@@ -39,9 +39,8 @@ import {
   EXAMPLES,
   exampleParts,
   examplePartsNow,
-  examplePictureNow,
+  examplePicture,
   onExamplesChange,
-  readExamplePicture,
 } from '../examples';
 import { ExampleMaker } from '../ExampleMaker';
 import { autoTags, chipsOf, type PartCounts } from '../parts';
@@ -96,8 +95,7 @@ export function ago(time: number): string {
 
 export const tagsOf = (c: CircuitInfo): string[] => c.tags ?? autoTags(c.parts);
 
-/** A picture read from storage, again whenever `stamp` changes. */
-/** A card's picture: at once if it's been read before (`now`), otherwise once it's read. */
+/** A card's picture, read again whenever `stamp` changes: at once if it's been read before (`now`), otherwise once it's read. */
 function usePicture(read: () => Promise<string | null>, stamp: unknown, now: string | null | undefined): string | null {
   const [uri, setUri] = useState<string | null>(now ?? null);
   useEffect(() => {
@@ -178,11 +176,10 @@ function ExampleCard({
   stamp: number;
   onOpen: () => void;
 }) {
-  const picture = usePicture(() => readExamplePicture(index), stamp, examplePictureNow(index));
   const [parts, setParts] = useState<PartCounts>(() => examplePartsNow(index) ?? {});
   useEffect(() => void exampleParts(index).then(setParts), [index, stamp]);
   const e = EXAMPLES[index];
-  return <Card picture={picture} chips={chipsOf(parts)} title={e.name} width={width} onPress={onOpen} />;
+  return <Card picture={examplePicture(index)} chips={chipsOf(parts)} title={e.name} width={width} onPress={onOpen} />;
 }
 
 // ---------- Community ----------
@@ -266,20 +263,24 @@ function CommunityPage({
 
   const picked = useMemo(() => [...new Set([...(quick > 0 ? [QUICK_TAGS[quick - 1]] : []), ...tags])], [quick, tags]);
 
+  // Only the last list asked for counts: one that was slow to come is of an older choice.
+  const asked = useRef(0);
   const load = useCallback(
     async (next: number) => {
       if (!supabase) return;
+      const n = ++asked.current;
       setLoading(true);
       try {
         const got = await feed({ sort, tags: picked, search, page: next });
+        if (n !== asked.current) return;
         setItems((now) => (next === 0 ? got : [...now, ...got]));
         setMore(got.length > 0);
         setPage(next);
         setOffline(false);
       } catch {
-        setOffline(true);
+        if (n === asked.current) setOffline(true);
       } finally {
-        setLoading(false);
+        if (n === asked.current) setLoading(false);
       }
     },
     [sort, picked, search],

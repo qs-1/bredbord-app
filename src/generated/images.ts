@@ -243,3 +243,22 @@ export const TILE_IMAGES: Record<string, ImageSourcePropType> = {
   "pico": require('../../assets/parts/aa7d2e101d.png'),
   "esp32": require('../../assets/parts/d1200b1c08.png'),
 };
+
+/** The examples', in their order. */
+export const EXAMPLE_IMAGES: number[] = [
+  require('../../assets/examples/0.jpg'),
+  require('../../assets/examples/1.jpg'),
+  require('../../assets/examples/2.jpg'),
+  require('../../assets/examples/3.jpg'),
+  require('../../assets/examples/4.jpg'),
+  require('../../assets/examples/5.jpg'),
+  require('../../assets/examples/6.jpg'),
+  require('../../assets/examples/7.jpg'),
+  require('../../assets/examples/8.jpg'),
+  require('../../assets/examples/9.jpg'),
+  require('../../assets/examples/10.jpg'),
+  require('../../assets/examples/11.jpg'),
+  require('../../assets/examples/12.jpg'),
+  require('../../assets/examples/13.jpg'),
+  require('../../assets/examples/14.jpg'),
+];

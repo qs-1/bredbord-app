@@ -1,7 +1,9 @@
 // The desk's built-in examples ("From Bredbord"), in its order (src/app/example-list.ts in the main project).
-// Their documents and pictures are made by the desk itself the first time the app runs (ExampleMaker)
-// and kept here, so their cards have pictures and their pages list their parts.
+// Their documents are made by the desk itself the first time the app runs (ExampleMaker) and kept here, so
+// their pages list their parts. Their pictures are the website's own, and come with the app.
+import { Asset } from 'expo-asset';
 import AsyncStorage from './storage';
+import { EXAMPLE_IMAGES } from './generated/images';
 import { boardsOf, partsOf, type BoardCount, type PartCounts } from './parts';
 
 export const EXAMPLES: { name: string }[] = [
@@ -23,9 +25,8 @@ export const EXAMPLES: { name: string }[] = [
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
-const VERSION = 4;
+const VERSION = 5;
 const docKey = (i: number): string => `examples/${VERSION}/doc/${i}`;
-const pictureKey = (i: number): string => `examples/${VERSION}/picture/${i}`;
 
 const listeners = new Set<() => void>();
 export function onExamplesChange(fn: () => void): () => void {
@@ -33,20 +34,14 @@ export function onExamplesChange(fn: () => void): () => void {
   return () => void listeners.delete(fn);
 }
 
-/** Pictures read or saved since the app started, so one seen once shows at once after. */
-const pictures = new Map<number, string | null>();
-
-/** The picture if it's been read already (null: there isn't one yet), or undefined: not read yet. */
-export function examplePictureNow(i: number): string | null | undefined {
-  return pictures.get(i);
+/** Where its picture is, for an Image to show. */
+export function examplePicture(i: number): string {
+  const image = Asset.fromModule(EXAMPLE_IMAGES[i]);
+  return image.localUri ?? image.uri;
 }
 
-export async function saveExample(i: number, doc: unknown, jpeg: string): Promise<void> {
-  await AsyncStorage.multiSet([
-    [docKey(i), JSON.stringify(doc)],
-    [pictureKey(i), jpeg],
-  ]);
-  pictures.set(i, jpeg);
+export async function saveExample(i: number, doc: unknown): Promise<void> {
+  await AsyncStorage.setItem(docKey(i), JSON.stringify(doc));
   partCounts.delete(i);
   boardCounts.delete(i);
   listeners.forEach((fn) => fn());
@@ -58,14 +53,6 @@ export async function readExampleDoc(i: number): Promise<unknown | null> {
   } catch {
     return null;
   }
-}
-
-export async function readExamplePicture(i: number): Promise<string | null> {
-  const known = pictures.get(i);
-  if (known) return known;
-  const read = await AsyncStorage.getItem(pictureKey(i));
-  pictures.set(i, read);
-  return read;
 }
 
 const partCounts = new Map<number, PartCounts>();
@@ -100,6 +87,6 @@ export async function missingExamples(): Promise<number[]> {
     (k) => k.startsWith('examples/') && !k.startsWith(`examples/${VERSION}/`),
   );
   if (old.length) await AsyncStorage.multiRemove(old);
-  const got = await AsyncStorage.multiGet(EXAMPLES.map((_, i) => pictureKey(i)));
+  const got = await AsyncStorage.multiGet(EXAMPLES.map((_, i) => docKey(i)));
   return got.flatMap(([, v], i) => (v ? [] : [i]));
 }
