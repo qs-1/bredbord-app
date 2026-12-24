@@ -1,8 +1,9 @@
 // A connection that dies without a word: Community stayed empty until the app was started again.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { inTime } from '../src/in-time.ts';
+import { cameWhole, inTime } from '../src/in-time.ts';
 
 /** The account, for someone whose sign-in has to be renewed, over a connection that's `dead` to begin with. */
 function account() {
@@ -53,4 +54,13 @@ test('sending a circuit up is given longer than asking for one', async () => {
   await assert.rejects(slow('https://x.test/rest/v1/circuits'));
   await slow('https://x.test/rest/v1/circuits', { method: 'POST', body: '{}' });
   await assert.rejects(slow('https://x.test/auth/v1/token', { method: 'POST', body: '{}' }));
+  // Deleting an account sends nothing, and answers once all its pictures are gone.
+  await slow('https://x.test/functions/v1/delete-account', { method: 'POST' });
+});
+
+test('half a picture isn’t taken for a whole one', () => {
+  const jpeg = readFileSync(new URL('../assets/examples/0.jpg', import.meta.url));
+  const url = (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  assert.ok(cameWhole(url(jpeg)));
+  for (const end of [-1, -2, -3, 20_000]) assert.ok(!cameWhole(url(jpeg.subarray(0, end))));
 });

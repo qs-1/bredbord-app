@@ -7,7 +7,7 @@ import 'react-native-url-polyfill/auto';
 import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { inTime } from './in-time';
+import { cameWhole, inTime } from './in-time';
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -107,20 +107,21 @@ export function pictureUrl(path: string | null, stamp?: string): string | null {
   return stamp ? `${url}?v=${encodeURIComponent(stamp)}` : url;
 }
 
-/** A picture from an address, as a data URL to keep on the phone. */
-export async function fetchPicture(url: string | null): Promise<string | null> {
+/** A picture from an address, as a data URL to keep on the phone. Null if there's none, undefined if it didn't come. */
+export async function fetchPicture(url: string | null): Promise<string | null | undefined> {
   if (!url) return null;
   try {
     const got = await inTime()(url);
-    if (!got.ok) return null;
+    if (!got.ok) return got.status === 400 || got.status === 404 ? null : undefined;
     const blob = await got.blob();
-    return await new Promise((resolve) => {
+    const picture = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
-      reader.onerror = () => resolve(null);
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
       reader.readAsDataURL(blob);
     });
+    return cameWhole(picture) ? picture : undefined;
   } catch {
-    return null;
+    return undefined;
   }
 }

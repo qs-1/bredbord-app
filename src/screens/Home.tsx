@@ -543,8 +543,9 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
   useEffect(() => onLeftCommunity((gone) => setLikes((now) => now && now.filter((r) => r.id !== gone))), []);
 
   const refresh = useCallback(() => {
-    void listCircuits().then(setCircuits);
-    void listBin().then(setBinned);
+    // Where the phone can't read them, those that show stay until it's asked again.
+    void listCircuits().then(setCircuits, () => undefined);
+    void listBin().then(setBinned, () => undefined);
   }, []);
   useEffect(() => {
     refresh();
@@ -711,6 +712,7 @@ export function Home({ navigation, route }: NativeStackScreenProps<Screens, 'Hom
               account.profile
                 ? () => {
                     setPulling(true);
+                    refresh();
                     void (inLiked ? loadLikes() : syncNow()).finally(() => setPulling(false));
                   }
                 : undefined
