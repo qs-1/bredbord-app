@@ -5,9 +5,11 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import { getAccount, useAccount } from './account';
-import { circuitNow, getCircuit, onCircuitsChange, type CircuitInfo, type Visibility } from './circuits';
+import { circuitNow, getCircuit, onCircuitsChange, readCircuit, type CircuitInfo, type Visibility } from './circuits';
 import { setOnline } from './community';
-import { note } from './dialog';
+import { ask, note } from './dialog';
+import { aboutSecrets, secretsIn } from './generated/secrets';
+import { partTitle } from './parts';
 import { Icon, type IconName } from './Px';
 import { SignInSheet } from './SignIn';
 import { linkFor } from './supabase';
@@ -48,9 +50,17 @@ export function ShareOptions({ id, active = true }: { id: string | null; active?
     return onCircuitsChange(read);
   }, [active, id]);
 
-  const pick = async (v: Visibility): Promise<void> => {
+  const pick = async (v: Visibility, sure = false): Promise<void> => {
     if (!id || !info || busy || v === info.visibility) return;
     if (v !== 'me' && !getAccount().profile) return setSignIn(v);
+    if (info.visibility === 'me' && !sure) {
+      const found = secretsIn(await readCircuit(id));
+      if (found.length)
+        return ask('Share it with that in it?', aboutSecrets(found, partTitle), [
+          { label: 'Cancel', kind: 'cancel' },
+          { label: 'Share', kind: 'bad', onPress: () => void pick(v, true) },
+        ]);
+    }
     setBusy(v);
     try {
       // The tick moving is the answer; no message over the sheet.

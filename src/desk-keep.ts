@@ -11,7 +11,9 @@
 //   - one that's only played (play.ts) isn't kept at all, whatever the desk says of it.
 //
 // Everything is done in turn, in the order the desk said it, so each step sees what the last one left.
-import { getCircuit, holdOnDesk, openCircuit, saveCircuit, type CircuitInfo } from './circuits';
+import { circuitNow, getCircuit, holdOnDesk, openCircuit, saveCircuit, type CircuitInfo } from './circuits';
+import { aboutSecrets, secretsIn } from './generated/secrets';
+import { partTitle } from './parts';
 
 export interface Workspace {
   /** Sends the desk a message. */
@@ -50,6 +52,8 @@ export class DeskKeep {
   private over: string | null | undefined;
   /** The desk shows everything in the circuit, so saving over it loses nothing. */
   private whole = true;
+  /** It's been said that there's a password in a shared circuit's program. */
+  private warned = false;
   private loads: Load[] = [];
   private keys = 0;
   /** The number of the last document from the desk that's been saved. */
@@ -118,7 +122,7 @@ export class DeskKeep {
         const { doc, text } = await openCircuit(await this.id);
         // Named and nothing put on it yet: the empty desk is right.
         if (text === null) this.over = null;
-        else this.load(doc, text, false);
+        else this.load(doc, text, false, await this.id);
       } catch {
         this.workspace.cantOpen('It couldn’t be opened');
       }
@@ -139,11 +143,14 @@ export class DeskKeep {
     });
   }
 
-  private load(doc: unknown, text: string, newer: boolean): void {
+  private load(doc: unknown, text: string, newer: boolean, id: string): void {
     const key = ++this.keys;
+    // A remix has somebody else's program in it, and the desk says so over a page that serves. The examples are ours.
+    const from = circuitNow(id)?.remixOf;
+    const theirs = from && from.by !== 'Bredbord' ? { theirs: 'Remix' } : {};
     this.loads.push({ key, doc, text, newer });
     // A newer one says which document was the last saved: the desk only takes it if it hasn't changed since.
-    this.workspace.send(newer ? { type: 'load', doc, key, after: this.saved } : { type: 'load', doc, key });
+    this.workspace.send({ type: 'load', doc, key, ...(newer ? { after: this.saved } : {}), ...theirs });
   }
 
   /** The account's newer version took the stored one's place. */
@@ -151,7 +158,8 @@ export class DeskKeep {
     return this.inTurn(async () => {
       if (!this.id || this.closed) return;
       const { doc, text } = await openCircuit(await this.id);
-      if (text !== null && text !== this.over && text !== this.loads.at(-1)?.text) this.load(doc, text, true);
+      if (text !== null && text !== this.over && text !== this.loads.at(-1)?.text)
+        this.load(doc, text, true, await this.id);
     });
   }
 
@@ -216,6 +224,13 @@ export class DeskKeep {
         this.whole = true;
         this.loads = [];
         if (from) this.workspace.say(`Your changes are in a copy, “${made.name}”. The original stays as it was`);
+      }
+      // (One deleted meanwhile isn't in the list any more, and isn't shared.)
+      if (id && !this.warned && (circuitNow(id)?.visibility ?? 'me') !== 'me') {
+        // It's shared already, so there's no asking before that.
+        const found = secretsIn(doc);
+        this.warned = found.length > 0;
+        if (this.warned) this.workspace.tell('This circuit is shared', aboutSecrets(found, partTitle));
       }
       this.saved = n ?? 0;
       this.unkept = null;

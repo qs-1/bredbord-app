@@ -1,6 +1,7 @@
 // Play: somebody's shared circuit, or one of Bredbord's examples, on the workbench to try. The desk is told so before
 // it has the circuit (`visit` in src/embed.ts in the main project), and from then on takes what a hand does at the
 // bench and no edits. Nothing of it is kept on this phone or in the account: the workbench's DeskKeep is told as well.
+import { getAccount } from './account';
 import { getShared } from './community';
 import type { RemoteCircuit } from './supabase';
 
@@ -36,6 +37,8 @@ export async function putToPlay(
     }));
   if (!shared?.doc) throw new Error('This circuit isn’t there any more, or isn’t shared');
   // With a key, a desk that can't open it says why.
-  send({ type: 'load', doc: shared.doc, key: 0 });
+  const by = shared.maker?.username;
+  const own = shared.owner === getAccount().session?.user.id && !shared.is_remix;
+  send({ type: 'load', doc: shared.doc, key: 0, ...(own ? {} : { theirs: by ? `By ${by}` : 'Remix' }) });
   return shared;
 }
