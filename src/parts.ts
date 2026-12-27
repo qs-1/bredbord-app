@@ -33,7 +33,7 @@ const RULES: [RegExp, string][] = [
   [/^pico$/, 'Raspberry Pi'],
   [/^esp32$/, 'ESP32'],
   [/^(lcd|7seg|tft|oled|matrix|tm1637)/, 'Displays'],
-  [/^(buzzer|speaker|i2s-amp)/, 'Sound'],
+  [/^(buzzer|speaker|i2s-amp|amp-max98357)/, 'Sound'],
   [/^sensor/, 'Sensors'],
   [/^(servo|motor|stepper)/, 'Motors'],
 ];
@@ -58,6 +58,7 @@ const TITLES: Record<string, string> = {
   'lcd-1602': 'LCD',
   'tft-st7735': 'TFT',
   'i2s-amp': 'Speaker',
+  'amp-max98357': 'Speaker',
 };
 
 /** A short name for the parts list: chips by number, the rest in words, as the desk names them. */

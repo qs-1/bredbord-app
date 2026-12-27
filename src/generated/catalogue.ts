@@ -385,14 +385,14 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
-    "id": "i2s-amp",
+    "id": "amp-max98357",
     "name": "I2S amplifier",
     "sub": "MAX98357A, with a speaker",
     "section": "Switches and displays",
     "keywords": "sound audio max98357 i2s loudspeaker buzzer music",
     "send": {
       "type": "place",
-      "part": "i2s-amp"
+      "part": "amp-max98357"
     }
   },
   {
