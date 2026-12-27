@@ -225,7 +225,8 @@ export class DeskKeep {
         this.loads = [];
         if (from) this.workspace.say(`Your changes are in a copy, “${made.name}”. The original stays as it was`);
       }
-      if (id && !this.warned && circuitNow(id)?.visibility !== 'me') {
+      // (One deleted meanwhile isn't in the list any more, and isn't shared.)
+      if (id && !this.warned && (circuitNow(id)?.visibility ?? 'me') !== 'me') {
         // It's shared already, so there's no asking before that.
         const found = secretsIn(doc);
         this.warned = found.length > 0;

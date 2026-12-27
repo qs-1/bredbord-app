@@ -65,3 +65,28 @@ test('a password typed into a shared circuit is said, once', async () => {
   assert.match(told[0], /^This circuit is shared\. There seems to be a password on line 2 of the ESP32.*’s code\./);
   keep.close();
 });
+
+test('nor of one that was deleted meanwhile, which goes on as a copy', async () => {
+  const phone = await newPhone();
+  const { id } = await phone.circuits.createCircuit('Lamp', board());
+  const told = [];
+  const sent = [];
+  const keep = new phone.DeskKeep(id, {
+    send: (m) => sent.push(m),
+    make: (doc) => phone.circuits.createCircuit('Lamp copy', doc),
+    say: () => undefined,
+    tell: (title) => told.push(title),
+    cantOpen: (why) => assert.fail(why),
+    cantSave: () => assert.fail('not saved'),
+  });
+  await keep.open();
+  await keep.loaded(sent[0].doc, sent[0].key, true);
+  await phone.circuits.dropDeletedElsewhere(id);
+  await keep.changed(board('password = "blue-kettle-42"'), 1);
+  assert.deepEqual(told, []);
+  assert.deepEqual(
+    (await phone.circuits.listCircuits()).map((c) => c.name),
+    ['Lamp copy'],
+  );
+  keep.close();
+});
