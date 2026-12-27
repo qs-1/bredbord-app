@@ -17,6 +17,7 @@ The Release workflow puts a version's section on its GitHub release, so add one 
 - New chips: CD4017, CD4026, CD4511 and CD40106. They run from a 9 V battery too
 - New parts: the BC547, BC557 and S8050 transistors, and the LM35 thermometer
 - The Arduino Nano and the Raspberry Pi Pico have new models, made from the drawings of their makers
+- The I2S amplifier, the TFT screen and the OLED screen have new models. You can read the names of their pins
 - New example: Running light, ten LEDs that light one after another
 - Resistors come in five sizes, from ¼ W to 5 W, each with the heat it stands
 - New: an oscilloscope with four channels. Both oscilloscopes can also show which frequencies are in a signal

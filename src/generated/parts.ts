@@ -470,6 +470,11 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "TFT screen",
     "subtitle": "1.8\" 160 × 128, ST7735"
   },
+  "amp-max98357": {
+    "kind": "amp",
+    "title": "I2S amplifier",
+    "subtitle": "MAX98357A, with a speaker"
+  },
   "i2s-amp": {
     "kind": "amp",
     "title": "I2S amplifier",
