@@ -29,6 +29,8 @@ The Release workflow puts a version's section on its GitHub release, so add one 
 - With the phone on its side, the card stands beside the desk instead of over it, and the whole circuit fits
 - Delete and Duplicate are in reach with an oscilloscope selected, and with the phone on its side
 - Examples open as themselves: "555 clock" could open the 4-bit counter
+- Bredbord asks before you share a circuit with a password or a key in its program
+- The web page of somebody else's ESP32 loads nothing from the internet until you allow it, and shows whose page it is
 
 ## 0.8.1
 
