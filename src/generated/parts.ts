@@ -170,6 +170,11 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "LM393",
     "subtitle": "Dual comparator"
   },
+  "LM386": {
+    "kind": "dip",
+    "title": "LM386",
+    "subtitle": "Speaker amplifier"
+  },
   "L293D": {
     "kind": "dip",
     "title": "L293D",
@@ -179,6 +184,26 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "kind": "dip",
     "title": "ULN2003A",
     "subtitle": "7 Darlington drivers"
+  },
+  "CD4017": {
+    "kind": "dip",
+    "title": "CD4017",
+    "subtitle": "Decade counter, 10 outputs"
+  },
+  "CD4026": {
+    "kind": "dip",
+    "title": "CD4026",
+    "subtitle": "Decade counter, 7-segment outputs"
+  },
+  "CD4511": {
+    "kind": "dip",
+    "title": "CD4511",
+    "subtitle": "BCD to 7-segment, with a latch"
+  },
+  "CD40106": {
+    "kind": "dip",
+    "title": "CD40106",
+    "subtitle": "Hex Schmitt-trigger inverter"
   },
   "74LS189": {
     "kind": "dip",
@@ -240,6 +265,31 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "Resistor",
     "subtitle": "¼ W axial"
   },
+  "resistor-half": {
+    "kind": "resistor",
+    "title": "½ W resistor",
+    "subtitle": "½ W axial"
+  },
+  "resistor-1w": {
+    "kind": "resistor",
+    "title": "1 W resistor",
+    "subtitle": "1 W axial"
+  },
+  "resistor-2w": {
+    "kind": "resistor",
+    "title": "2 W resistor",
+    "subtitle": "2 W axial"
+  },
+  "resistor-5w": {
+    "kind": "resistor",
+    "title": "5 W resistor",
+    "subtitle": "5 W, in cement"
+  },
+  "inductor": {
+    "kind": "inductor",
+    "title": "Inductor",
+    "subtitle": "Not polarised"
+  },
   "cap-ceramic": {
     "kind": "capacitor",
     "title": "Ceramic capacitor",
@@ -284,6 +334,21 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "kind": "transistor",
     "title": "2N3906",
     "subtitle": "PNP, 200 mA"
+  },
+  "BC547": {
+    "kind": "transistor",
+    "title": "BC547",
+    "subtitle": "NPN, 100 mA"
+  },
+  "BC557": {
+    "kind": "transistor",
+    "title": "BC557",
+    "subtitle": "PNP, 100 mA"
+  },
+  "S8050": {
+    "kind": "transistor",
+    "title": "S8050",
+    "subtitle": "NPN, 500 mA"
   },
   "power": {
     "kind": "power",
@@ -380,6 +445,11 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "Arduino Nano",
     "subtitle": "ATmega328P"
   },
+  "uno": {
+    "kind": "uno",
+    "title": "Arduino Uno",
+    "subtitle": "ATmega328P"
+  },
   "lcd-1602": {
     "kind": "lcd",
     "title": "LCD",
@@ -432,6 +502,30 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "ref": "MT",
     "title": "Micro servo",
     "subtitle": "SG90, turns 180°"
+  },
+  "battery-9v": {
+    "kind": "module",
+    "ref": "BT",
+    "title": "9 V battery",
+    "subtitle": "PP3, on a clip"
+  },
+  "battery-2aa": {
+    "kind": "module",
+    "ref": "BT",
+    "title": "2 AA batteries",
+    "subtitle": "3 V, in a holder"
+  },
+  "battery-4aa": {
+    "kind": "module",
+    "ref": "BT",
+    "title": "4 AA batteries",
+    "subtitle": "6 V, in a holder"
+  },
+  "battery-coin": {
+    "kind": "module",
+    "ref": "BT",
+    "title": "Coin cell",
+    "subtitle": "3 V, CR2032 in a holder"
   },
   "motor-dc": {
     "kind": "module",
@@ -514,6 +608,27 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "Temperature sensor",
     "subtitle": "TMP36, gives volts"
   },
+  "sensor-lm35": {
+    "kind": "module",
+    "title": "Temperature sensor",
+    "subtitle": "LM35, gives volts"
+  },
+  "sensor-water": {
+    "kind": "module",
+    "title": "Water level sensor",
+    "subtitle": "Gives more volts the deeper it is"
+  },
+  "sensor-soil": {
+    "kind": "module",
+    "title": "Soil sensor",
+    "subtitle": "Capacitive, gives fewer volts the wetter it is"
+  },
+  "tilt-switch": {
+    "kind": "module",
+    "ref": "S",
+    "title": "Tilt switch",
+    "subtitle": "SW-520D, opens past 45°"
+  },
   "sensor-thermistor": {
     "kind": "module",
     "ref": "RT",
@@ -525,6 +640,11 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "ref": "LDR",
     "title": "Light sensor",
     "subtitle": "Photoresistor, GL5528"
+  },
+  "sensor-sound": {
+    "kind": "module",
+    "title": "Sound sensor",
+    "subtitle": "Microphone and comparator, KY-038"
   },
   "sensor-pir": {
     "kind": "module",
@@ -559,6 +679,18 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "title": "LED ring",
     "subtitle": "16 colour LEDs, WS2812B"
   },
+  "pixels-ws2812-64": {
+    "kind": "module",
+    "ref": "D",
+    "title": "LED panel",
+    "subtitle": "64 colour LEDs, WS2812B"
+  },
+  "pixels-ws2812-30": {
+    "kind": "module",
+    "ref": "D",
+    "title": "LED strip",
+    "subtitle": "30 colour LEDs, WS2812B"
+  },
   "rgb-led": {
     "kind": "module",
     "ref": "D",
@@ -570,6 +702,18 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "ref": "D",
     "title": "RGB LED",
     "subtitle": "Red, green and blue in one, common anode"
+  },
+  "digits-4-cc": {
+    "kind": "module",
+    "ref": "DS",
+    "title": "4-digit display",
+    "subtitle": "Common cathode"
+  },
+  "digits-4-ca": {
+    "kind": "module",
+    "ref": "DS",
+    "title": "4-digit display",
+    "subtitle": "Common anode"
   },
   "matrix-max7219": {
     "kind": "module",
@@ -586,6 +730,17 @@ export const PARTS: Record<string, { kind: string; ref?: string; title: string; 
     "ref": "KP",
     "title": "Keypad",
     "subtitle": "16 keys, 4 × 4"
+  },
+  "encoder-ky040": {
+    "kind": "module",
+    "ref": "S",
+    "title": "Rotary encoder",
+    "subtitle": "KY-040, turns without end, with a switch"
+  },
+  "rfid-rc522": {
+    "kind": "module",
+    "title": "RFID reader",
+    "subtitle": "RC522, with a card and a key fob"
   },
   "joystick-ky023": {
     "kind": "module",

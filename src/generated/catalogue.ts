@@ -89,6 +89,50 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
+    "id": "battery-9v",
+    "name": "9 V battery",
+    "sub": "PP3, on a clip",
+    "section": "Boards and power",
+    "keywords": "9v block 6lr61 power supply cell",
+    "send": {
+      "type": "place",
+      "part": "battery-9v"
+    }
+  },
+  {
+    "id": "battery-2aa",
+    "name": "2 AA batteries",
+    "sub": "3 V, in a holder",
+    "section": "Boards and power",
+    "keywords": "cells alkaline mignon lr6 power supply",
+    "send": {
+      "type": "place",
+      "part": "battery-2aa"
+    }
+  },
+  {
+    "id": "battery-4aa",
+    "name": "4 AA batteries",
+    "sub": "6 V, in a holder",
+    "section": "Boards and power",
+    "keywords": "cells alkaline mignon lr6 power supply",
+    "send": {
+      "type": "place",
+      "part": "battery-4aa"
+    }
+  },
+  {
+    "id": "battery-coin",
+    "name": "Coin cell",
+    "sub": "3 V, CR2032",
+    "section": "Boards and power",
+    "keywords": "battery button cell lithium 2032 power supply",
+    "send": {
+      "type": "place",
+      "part": "battery-coin"
+    }
+  },
+  {
     "id": "probe",
     "name": "Probe",
     "sub": "Watch one hole",
@@ -114,10 +158,21 @@ export const CATALOGUE: Tile[] = [
     "name": "Oscilloscope",
     "sub": "2 channels",
     "section": "Instruments",
-    "keywords": "scope",
+    "keywords": "scope fft spectrum analyser analyzer frequency frequencies dso",
     "send": {
       "type": "carry",
       "what": "scope"
+    }
+  },
+  {
+    "id": "scope4",
+    "name": "Four-channel oscilloscope",
+    "sub": "4 channels",
+    "section": "Instruments",
+    "keywords": "scope fft spectrum analyser analyzer frequency frequencies dso 4-channel quad",
+    "send": {
+      "type": "carry",
+      "what": "scope4"
     }
   },
   {
@@ -136,7 +191,7 @@ export const CATALOGUE: Tile[] = [
     "name": "Resistor",
     "sub": "Any value",
     "section": "Basics",
-    "keywords": "ohm",
+    "keywords": "ohm watt power cement",
     "send": {
       "type": "place",
       "part": "resistor"
@@ -176,6 +231,17 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
+    "id": "inductor",
+    "name": "Inductor",
+    "sub": "Any value",
+    "section": "Basics",
+    "keywords": "coil choke henry",
+    "send": {
+      "type": "place",
+      "part": "inductor"
+    }
+  },
+  {
     "id": "1N4148",
     "name": "Diode",
     "sub": "Signal, rectifier or Zener",
@@ -191,7 +257,7 @@ export const CATALOGUE: Tile[] = [
     "name": "Transistor",
     "sub": "NPN",
     "section": "Basics",
-    "keywords": "bjt 2n3904 2n2222",
+    "keywords": "bjt 2n3904 2n2222 bc547 bc548 s8050 ss8050 8050",
     "send": {
       "type": "place",
       "part": "2N3904"
@@ -202,7 +268,7 @@ export const CATALOGUE: Tile[] = [
     "name": "Transistor",
     "sub": "PNP",
     "section": "Basics",
-    "keywords": "bjt 2n3906",
+    "keywords": "bjt 2n3906 bc557 bc558",
     "send": {
       "type": "place",
       "part": "2N3906"
@@ -407,6 +473,50 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
+    "id": "pixels-ws2812-64",
+    "name": "LED panel",
+    "sub": "64 LEDs of any colour",
+    "section": "Switches and displays",
+    "keywords": "ws2812b sk6812 neopixel pixels addressable rgb matrix 8x8 square grid colour color fastled",
+    "send": {
+      "type": "place",
+      "part": "pixels-ws2812-64"
+    }
+  },
+  {
+    "id": "pixels-ws2812-30",
+    "name": "LED strip",
+    "sub": "30 LEDs of any colour",
+    "section": "Switches and displays",
+    "keywords": "ws2812b sk6812 neopixel pixels addressable rgb tape colour color fastled",
+    "send": {
+      "type": "place",
+      "part": "pixels-ws2812-30"
+    }
+  },
+  {
+    "id": "digits-4-cc",
+    "name": "4-digit display",
+    "sub": "Common cathode, −",
+    "section": "Switches and displays",
+    "keywords": "four digits 7-segment seven segment numbers clock counter multiplexed 5461as",
+    "send": {
+      "type": "place",
+      "part": "digits-4-cc"
+    }
+  },
+  {
+    "id": "digits-4-ca",
+    "name": "4-digit display",
+    "sub": "Common anode, +",
+    "section": "Switches and displays",
+    "keywords": "four digits 7-segment seven segment numbers clock counter multiplexed 5461bs",
+    "send": {
+      "type": "place",
+      "part": "digits-4-ca"
+    }
+  },
+  {
     "id": "matrix-max7219",
     "name": "LED matrix",
     "sub": "8 × 8 dots, MAX7219",
@@ -437,6 +547,17 @@ export const CATALOGUE: Tile[] = [
     "send": {
       "type": "place",
       "part": "keypad-4x4"
+    }
+  },
+  {
+    "id": "encoder-ky040",
+    "name": "Rotary encoder",
+    "sub": "KY-040, a knob with clicks",
+    "section": "Switches and displays",
+    "keywords": "ky040 ky-040 ec11 knob dial endless turn volume menu quadrature",
+    "send": {
+      "type": "place",
+      "part": "encoder-ky040"
     }
   },
   {
@@ -554,10 +675,21 @@ export const CATALOGUE: Tile[] = [
     "name": "Temperature sensor",
     "sub": "TMP36, gives volts",
     "section": "Sensors and motors",
-    "keywords": "tmp36 tmp35 lm35 analog analogue thermometer",
+    "keywords": "tmp36 tmp35 analog analogue thermometer",
     "send": {
       "type": "place",
       "part": "sensor-tmp36"
+    }
+  },
+  {
+    "id": "sensor-lm35",
+    "name": "Temperature sensor",
+    "sub": "LM35, gives volts",
+    "section": "Sensors and motors",
+    "keywords": "lm35 lm35dz analog analogue thermometer",
+    "send": {
+      "type": "place",
+      "part": "sensor-lm35"
     }
   },
   {
@@ -594,6 +726,17 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
+    "id": "rfid-rc522",
+    "name": "RFID reader",
+    "sub": "RC522, with a card and fob",
+    "section": "Sensors and motors",
+    "keywords": "mfrc522 rfid-rc522 nfc mifare classic 1k tag key card fob contactless 13.56 mhz iso 14443 access lock door",
+    "send": {
+      "type": "place",
+      "part": "rfid-rc522"
+    }
+  },
+  {
     "id": "sensor-pir",
     "name": "Motion sensor",
     "sub": "HC-SR501, sees people",
@@ -602,6 +745,50 @@ export const CATALOGUE: Tile[] = [
     "send": {
       "type": "place",
       "part": "sensor-pir"
+    }
+  },
+  {
+    "id": "sensor-sound",
+    "name": "Sound sensor",
+    "sub": "KY-038, hears a clap",
+    "section": "Sensors and motors",
+    "keywords": "ky038 ky-037 ky037 microphone mic electret clap noise loud lm393 analog analogue",
+    "send": {
+      "type": "place",
+      "part": "sensor-sound"
+    }
+  },
+  {
+    "id": "sensor-water",
+    "name": "Water level sensor",
+    "sub": "Gives volts, up to 40 mm",
+    "section": "Sensors and motors",
+    "keywords": "hw-038 rain leak depth liquid analog analogue",
+    "send": {
+      "type": "place",
+      "part": "sensor-water"
+    }
+  },
+  {
+    "id": "sensor-soil",
+    "name": "Soil sensor",
+    "sub": "Moisture, gives volts",
+    "section": "Sensors and motors",
+    "keywords": "capacitive hw-390 sen0193 plant ground water humidity analog analogue",
+    "send": {
+      "type": "place",
+      "part": "sensor-soil"
+    }
+  },
+  {
+    "id": "tilt-switch",
+    "name": "Tilt switch",
+    "sub": "SW-520D, opens past 45°",
+    "section": "Sensors and motors",
+    "keywords": "sw520d sw-520d ball angle lean knock sensor",
+    "send": {
+      "type": "place",
+      "part": "tilt-switch"
     }
   },
   {
@@ -1045,6 +1232,17 @@ export const CATALOGUE: Tile[] = [
     }
   },
   {
+    "id": "LM386",
+    "name": "LM386",
+    "sub": "Speaker amplifier",
+    "section": "Logic chips",
+    "keywords": "Speaker amplifier",
+    "send": {
+      "type": "place",
+      "part": "LM386"
+    }
+  },
+  {
     "id": "L293D",
     "name": "L293D",
     "sub": "Motor driver, 2 motors",
@@ -1064,6 +1262,50 @@ export const CATALOGUE: Tile[] = [
     "send": {
       "type": "place",
       "part": "ULN2003A"
+    }
+  },
+  {
+    "id": "CD4017",
+    "name": "CD4017",
+    "sub": "Counter, 10 outputs",
+    "section": "Logic chips",
+    "keywords": "Decade counter, 10 outputs",
+    "send": {
+      "type": "place",
+      "part": "CD4017"
+    }
+  },
+  {
+    "id": "CD4026",
+    "name": "CD4026",
+    "sub": "Counter for a digit",
+    "section": "Logic chips",
+    "keywords": "Decade counter, 7-segment outputs",
+    "send": {
+      "type": "place",
+      "part": "CD4026"
+    }
+  },
+  {
+    "id": "CD4511",
+    "name": "CD4511",
+    "sub": "7-segment decoder",
+    "section": "Logic chips",
+    "keywords": "BCD to 7-segment, with a latch",
+    "send": {
+      "type": "place",
+      "part": "CD4511"
+    }
+  },
+  {
+    "id": "CD40106",
+    "name": "CD40106",
+    "sub": "6 Schmitt inverters",
+    "section": "Logic chips",
+    "keywords": "Hex Schmitt-trigger inverter",
+    "send": {
+      "type": "place",
+      "part": "CD40106"
     }
   },
   {
@@ -1174,6 +1416,17 @@ export const CATALOGUE: Tile[] = [
     "send": {
       "type": "place",
       "part": "crystal"
+    }
+  },
+  {
+    "id": "uno",
+    "name": "Arduino Uno",
+    "sub": "Runs sketches",
+    "section": "Memory and CPU",
+    "keywords": "atmega328 arduino r3",
+    "send": {
+      "type": "place",
+      "part": "uno"
     }
   },
   {

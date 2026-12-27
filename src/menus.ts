@@ -7,10 +7,21 @@ import { alert, note } from './dialog';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { Screens } from '../App';
 import { getAccount, idOf } from './account';
-import { BIN_DAYS, deleteForever, duplicateCircuit, localOf, restoreCircuit, type CircuitInfo } from './circuits';
+import {
+  BIN_DAYS,
+  createCircuit,
+  deleteForever,
+  duplicateCircuit,
+  freeName,
+  localOf,
+  restoreCircuit,
+  savePicture,
+  type CircuitInfo,
+} from './circuits';
 import { syncNow } from './sync';
 import { keepMine, remixShared, removeCircuit, report } from './community';
-import { linkFor, type RemoteCircuit } from './supabase';
+import { EXAMPLES, examplePicture, readExampleDoc } from './examples';
+import { fetchPicture, linkFor, type RemoteCircuit } from './supabase';
 import type { MenuItem } from './ui';
 
 /** Any screen's navigation: only going to another screen is needed. */
@@ -103,16 +114,35 @@ export function askReport(circuitId: string, signIn: AskSignIn): void {
   else signIn('Sign in to report this', ask);
 }
 
-async function openAndNavigate(load: () => Promise<CircuitInfo>, nav: Nav): Promise<void> {
+/** Opens the workbench: over the screen that's there, or in its place. */
+export type OpenDesk = (to: Screens['Workbench']) => void;
+
+async function openKept(load: () => Promise<CircuitInfo>, open: OpenDesk): Promise<void> {
   try {
     const info = await load();
-    nav.navigate('Workbench', { id: info.id, name: info.name });
+    open({ id: info.id, name: info.name });
   } catch (e) {
     toast(e instanceof Error ? e.message : 'It couldn’t be opened');
   }
 }
 
-export const remixAndOpen = (r: RemoteCircuit, nav: Nav): Promise<void> => openAndNavigate(() => remixShared(r), nav);
+/** Somebody's shared circuit as a copy of the user's own, opened to be edited. */
+export const remixAndOpen = (r: RemoteCircuit, open: OpenDesk): Promise<void> => openKept(() => remixShared(r), open);
+
+/** One of the examples as a copy of the user's own, opened to be edited. */
+export async function remixExample(index: number, open: OpenDesk): Promise<void> {
+  const { name } = EXAMPLES[index];
+  const doc = await readExampleDoc(index);
+  // Not made yet (the examples are drawn on first run): the desk makes it, and it's kept once it's open.
+  if (!doc) return open({ name, example: index, keep: true });
+  return openKept(async () => {
+    const info = await createCircuit(await freeName(name), doc, { remixOf: { name, by: 'Bredbord' } });
+    // Where it can't be read, the desk takes one on the way out.
+    const picture = await fetchPicture(examplePicture(index));
+    if (picture) await savePicture(info.id, picture);
+    return info;
+  }, open);
+}
 
 /** A shared circuit's card: the user's own gets their own menu (when it's on this phone). */
 export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, share: OpenShare): Promise<MenuItem[]> {
@@ -127,9 +157,10 @@ export async function sharedMenu(r: RemoteCircuit, nav: Nav, signIn: AskSignIn, 
         toast(r.visibility === 'public' ? 'Public link copied' : 'Private link copied'),
       ),
   };
-  if (mine) return [{ label: 'Edit', icon: 'edit', onPress: () => void openAndNavigate(() => keepMine(r), nav) }, copy];
+  const open: OpenDesk = (to) => nav.navigate('Workbench', to);
+  if (mine) return [{ label: 'Edit', icon: 'edit', onPress: () => void openKept(() => keepMine(r), open) }, copy];
   return [
-    { label: 'Remix', icon: 'remix', onPress: () => void remixAndOpen(r, nav) },
+    { label: 'Remix', icon: 'remix', onPress: () => void remixAndOpen(r, open) },
     copy,
     { label: 'Report', icon: 'warn', bad: true, onPress: () => askReport(r.id, signIn) },
   ];

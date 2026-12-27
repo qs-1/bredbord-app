@@ -19,6 +19,10 @@ export interface Settings {
   snapping: boolean;
   /** Nothing on the desk makes a sound, as Mute on the website. */
   muted: boolean;
+  /** The electricity shows in the wires while the power is on; how fast its marks go; and its key is folded small. */
+  electricity: boolean;
+  marks: 'slow' | 'normal' | 'fast';
+  voltKeyFolded: boolean;
   /** The Code editor's colour theme, by its id; null for the editor's own default. */
   codeTheme: string | null;
 }
@@ -34,6 +38,9 @@ const DEFAULTS: Settings = {
   hideWires: false,
   snapping: true,
   muted: false,
+  electricity: false,
+  marks: 'normal',
+  voltKeyFolded: false,
   codeTheme: null,
 };
 const KEY = 'settings';

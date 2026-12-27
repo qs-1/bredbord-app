@@ -37,15 +37,17 @@ export type Screens = {
   /** `mine`: open on My circuits (the website's /mine). */
   Home: { tab?: 'mine' } | undefined;
   /**
-   * A circuit from the list by its `id`, or a built-in `example` or a shared circuit (`remote`, its
-   * id online) to look at: kept (as a remix) once it's changed, or at once with `keep`. A `fresh` one
-   * is new and empty, and kept once something is put on it.
+   * A circuit from the list by its `id`, or a built-in `example` to look at: kept (as a remix) once it's
+   * changed, or at once with `keep`. A `fresh` one is new and empty, and kept once something is put on it.
+   * With `play`, an `example` or a shared circuit (by its link's `code`) runs to be tried, and nothing done
+   * to it is kept (src/play.ts).
    */
   Workbench: {
     id?: string;
     name: string;
     example?: number;
-    remote?: string;
+    code?: string;
+    play?: boolean;
     keep?: boolean;
     fresh?: boolean;
     /** Power on once it's there: opened from a link to something working. */

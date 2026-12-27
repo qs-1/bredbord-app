@@ -22,6 +22,11 @@
         overscroll-behavior: none;
         -webkit-tap-highlight-color: transparent;
       }
+      /* A browser's own boxes don't get narrower than 20 letters, and stick out of the field they're drawn in. */
+      input,
+      textarea {
+        min-width: 0;
+      }
       #root {
         display: flex;
         height: 100%;

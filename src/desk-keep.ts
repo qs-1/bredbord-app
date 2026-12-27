@@ -7,7 +7,8 @@
 //   - a change made meanwhile stays, and the other version is kept beside it as a copy;
 //   - a circuit the desk can't show all of (made with a newer version of Bredbord) is never saved over:
 //     the first change to it makes a copy;
-//   - a save the phone refuses is said, and tried again.
+//   - a save the phone refuses is said, and tried again;
+//   - one that's only played (play.ts) isn't kept at all, whatever the desk says of it.
 //
 // Everything is done in turn, in the order the desk said it, so each step sees what the last one left.
 import { getCircuit, holdOnDesk, openCircuit, saveCircuit, type CircuitInfo } from './circuits';
@@ -62,9 +63,11 @@ export class DeskKeep {
   private closed = false;
 
   private readonly workspace: Workspace;
+  private readonly played: boolean;
 
-  constructor(id: string | null, workspace: Workspace) {
+  constructor(id: string | null, workspace: Workspace, played = false) {
     this.workspace = workspace;
+    this.played = played;
     this.id = id === null ? null : Promise.resolve(id);
     if (id !== null) this.hold(id);
   }
@@ -195,6 +198,7 @@ export class DeskKeep {
   }
 
   private async save(doc: unknown, n: number | undefined): Promise<void> {
+    if (this.played) return;
     clearTimeout(this.again);
     // The desk answers in order, so a newer version it hasn't taken by now it won't: this came first.
     if (n !== undefined) this.loads = this.loads.filter((l) => !l.newer);

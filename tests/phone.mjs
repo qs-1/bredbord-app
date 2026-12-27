@@ -17,12 +17,18 @@ const STAND_INS = {
   'react-native': 'export const AppState = { addEventListener: (_, fn) => { p.toFront = () => fn("active"); } };',
   './storage': 'export default p.storage;',
   './siteImport': 'export const importSiteCircuits = async () => undefined;',
-  './dialog': 'export const note = (text) => void p.notes.push(text);',
+  './dialog': 'export const note = (text) => void p.notes.push(text); export const alert = () => undefined;',
   './account':
     'export const getAccount = () => ({ ready: true, session: { user: { id: "me" } }, profile: p.account.named ? { id: "me" } : null });' +
     'export const onAccountChange = () => () => undefined; export const idOf = (a) => a?.session?.user.id ?? null;',
   './supabase':
-    'export const supabase = p.account; export const fetchPicture = (url) => p.account.picture(url); export const pictureUrl = (path) => path;',
+    'export const supabase = p.account; export const fetchPicture = (url) => p.account.picture(url); export const pictureUrl = (path) => path;' +
+    'export const linkFor = (code) => `/c/${code}`;',
+  './examples':
+    'export const EXAMPLES = [{ name: "NAND gate" }, { name: "555 clock" }]; export const examplePicture = (i) => `${i}.jpg`;' +
+    'export const readExampleDoc = async (i) => p.examples[i] ?? null;',
+  'expo-clipboard': '',
+  '@react-navigation/native': `export * from ${JSON.stringify(import.meta.resolve('@react-navigation/core'))};`,
 };
 
 registerHooks({
@@ -57,7 +63,7 @@ registerHooks({
 /** A new phone, signed in to `account`; or one that had the app before, with what's in its `storage`. */
 export async function newPhone(account = new Account(), storage = new Storage()) {
   const n = phones.length;
-  const p = { storage, account, notes: [], toFront: () => undefined };
+  const p = { storage, account, notes: [], examples: [], toFront: () => undefined };
   phones.push(p);
   /** One of the app's files as this phone has it. `start`: as the app starts again, with nothing read yet. */
   const from = (file, start = '') => import(new URL(`../src/${file}.ts?phone=${n}${start}`, import.meta.url).href);
@@ -164,6 +170,12 @@ export class Account {
 
   from() {
     return new Query(this);
+  }
+
+  /** A shared circuit by its link, whoever asks. */
+  async rpc(_, { code }) {
+    if (this.offline) throw new Error('Network request failed');
+    return { data: structuredClone(this.rows.filter((r) => r.link_code === code)), error: null };
   }
 }
 

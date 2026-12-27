@@ -2,6 +2,33 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.9.0
+
+- Play: try an example or a circuit somebody shared, without changing it or keeping a copy. Remix makes a copy of your own
+- New part: the Arduino Uno. It lies on the desk beside the breadboard, and runs the same sketches as the Nano
+- Show voltage and current, in the ⋯ menu, colours each wire by its voltage and shows the current move
+- Type any value for a resistor, capacitor, inductor or potentiometer, as it's printed on the part: 4k7, 22n
+- New parts: a 9 V battery, two or four AA batteries and a coin cell. They sag and run down as real ones do
+- New part: an inductor, which is a coil, of any value. Its current takes time to grow, and it kicks when that's cut off
+- New parts: a tilt switch, a water level sensor, a soil sensor, an LED panel of 8 × 8 and a strip of 30 LEDs. Each has a program to start from
+- New parts: a four-digit display, a rotary encoder, a sound sensor and an RFID reader. Each has a program to start from
+- Tap the card or the key fob to hold it to the RFID reader. What a program writes on it stays with the circuit
+- New chip: the LM386, an amplifier for a small speaker
+- New chips: CD4017, CD4026, CD4511 and CD40106. They run from a 9 V battery too
+- New parts: the BC547, BC557 and S8050 transistors, and the LM35 thermometer
+- The Arduino Nano and the Raspberry Pi Pico have new models, made from the drawings of their makers
+- New example: Running light, ten LEDs that light one after another
+- Resistors come in five sizes, from ¼ W to 5 W, each with the heat it stands
+- New: an oscilloscope with four channels. Both oscilloscopes can also show which frequencies are in a signal
+- Cut takes a part off the desk, and Paste in the ⋯ menu puts it down, on another circuit too. It's still there after you close the app
+- On this desk, in the ⋯ menu, lists everything in the circuit. Search it, and tap a line to find that part
+- Test leads hang in one smooth curve
+- The keyboard no longer covers the number you're typing
+- What you tap moves out from under its own card, so you see it change as you set it
+- With the phone on its side, the card stands beside the desk instead of over it, and the whole circuit fits
+- Delete and Duplicate are in reach with an oscilloscope selected, and with the phone on its side
+- Examples open as themselves: "555 clock" could open the 4-bit counter
+
 ## 0.8.1
 
 - Community no longer stays empty until a restart when your connection drops or changes

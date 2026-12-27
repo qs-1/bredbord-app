@@ -27,6 +27,13 @@ function formatFarads(farads: number): string {
   return `${trim(farads * 1e12)} pF`;
 }
 
+function formatHenries(henries: number): string {
+  const trim = (v: number): string => String(Number(v.toPrecision(3)));
+  if (henries >= 0.9995) return `${trim(henries)} H`;
+  if (henries >= 0.9995e-3) return `${trim(henries * 1e3)} mH`;
+  return `${trim(henries * 1e6)} µH`;
+}
+
 const NAMES: Record<string, string> = {
   'cap-ceramic': 'Ceramic capacitor',
   'cap-electrolytic': 'Electrolytic capacitor',
@@ -34,6 +41,7 @@ const NAMES: Record<string, string> = {
   'dip-switch-4': 'DIP switch',
   'dip-switch-8': 'DIP switch',
   nano: 'Arduino Nano',
+  uno: 'Arduino Uno',
   pico: 'Raspberry Pi Pico',
   esp32: 'ESP32 board (NodeMCU-32S)',
   'lcd-1602': 'LCD',
@@ -63,6 +71,7 @@ function refPrefix({ kind, ref }: { kind: string; ref?: string }): string {
       return ref ?? 'U';
     case 'dip':
     case 'nano':
+    case 'uno':
     case 'pico':
     case 'esp32':
     case 'lcd':
@@ -75,6 +84,8 @@ function refPrefix({ kind, ref }: { kind: string; ref?: string }): string {
       return 'RN';
     case 'capacitor':
       return 'C';
+    case 'inductor':
+      return 'L';
     case 'led':
     case 'diode':
       return 'D';
@@ -97,18 +108,28 @@ function refPrefix({ kind, ref }: { kind: string; ref?: string }): string {
   }
 }
 
+/** What a resistor is made for, where that's more than the usual ¼ W. */
+const WATTS: Record<string, string> = {
+  'resistor-half': ' ½ W',
+  'resistor-1w': ' 1 W',
+  'resistor-2w': ' 2 W',
+  'resistor-5w': ' 5 W',
+};
+
 function partLabel(p: PartDoc): string | null {
   const def = PARTS[p.def];
   if (!def) return null;
   switch (def.kind) {
     case 'resistor':
-      return `${formatOhms(p.value ?? 470)} resistor`;
+      return `${formatOhms(p.value ?? 470)}${WATTS[p.def] ?? ''} resistor`;
     case 'network':
       return `${formatOhms(p.value ?? 1000)} resistor network`;
     case 'pot':
       return `${formatOhms(p.value ?? 1e6)} potentiometer`;
     case 'capacitor':
       return `${formatFarads(p.value ?? 1e-6)} ${p.def === 'cap-electrolytic' ? 'electrolytic' : 'ceramic'} capacitor`;
+    case 'inductor':
+      return `${formatHenries(p.value ?? 10e-3)} inductor`;
     default:
       return partName(p.def);
   }

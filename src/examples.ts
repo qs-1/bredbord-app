@@ -22,10 +22,11 @@ export const EXAMPLES: { name: string }[] = [
   { name: 'Fuzz pedal' },
   { name: '6502 with BASIC' },
   { name: 'WiFi lamp' },
+  { name: 'Running light' },
 ];
 
 /** Bump when the desk's examples change, so they're made again. */
-const VERSION = 5;
+const VERSION = 7;
 const docKey = (i: number): string => `examples/${VERSION}/doc/${i}`;
 
 const listeners = new Set<() => void>();

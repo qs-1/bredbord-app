@@ -26,6 +26,17 @@ The app sends a document to load, a tool, a wire colour, power on or off. The de
 (what's selected, the tool, undo and redo), the document after each change, and problems with the
 circuit, which show at the top of the desk.
 
+Each circuit gets a page of its own with no storage, so `copied.ts` keeps what was last copied or cut and
+hands it to the next desk before the circuit goes on it. Where the card and the buttons on it stand is worked
+out in `desk-layout.ts`.
+
+Play is the same screen, opened with `play` and an example or a shared circuit's code. `play.ts` tells the desk
+(`visit`) before it puts the circuit on it, and from then on the desk takes no edits. `desk-keep.ts` is told too,
+and writes nothing. The tools for building are left out, and About (`PlayAbout.tsx`) is in the parts sheet's place.
+Remix makes the copy a circuit's page makes (`menus.ts`), and opens it in this one's place.
+With another screen over it (its maker's page) it's paused. On the website its address is `/app?play=<code>`, which
+a computer opens at the circuit's page, or `/app?example=<n>&play=1`.
+
 `ExampleMaker.tsx` opens a hidden desk once, on first run, to make the built-in examples'
 part lists (`examples.ts`); their pictures are the website's, put in the app by `build:desk`.
 

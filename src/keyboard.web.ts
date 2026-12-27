@@ -29,3 +29,6 @@ export function useKeyboardRoom(): KeyboardRoom {
   }, []);
   return room;
 }
+
+/** A browser brings the box that's typed in into sight by itself. */
+export const useFieldLift = (_on: boolean): number => 0;

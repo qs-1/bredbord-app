@@ -3,35 +3,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { DeskPage, type DeskPageHandle } from './DeskPage';
+import { exampleQueue } from './example-queue';
 import { missingExamples, saveExample } from './examples';
 
 export function ExampleMaker() {
-  const [todo, setTodo] = useState<number[] | null>(null);
+  const [onMessage, setOnMessage] = useState<((data: string) => void) | null>(null);
   const web = useRef<DeskPageHandle>(null);
 
-  useEffect(() => void missingExamples().then(setTodo), []);
-
-  const send = (message: object): void => web.current?.send(message);
-
-  const onMessage = (data: string): void => {
-    if (!todo?.length) return;
-    let m: { type: string; doc?: unknown };
-    try {
-      m = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (m.type === 'ready') send({ type: 'example', index: todo[0] });
-    else if (m.type === 'loaded') {
-      const [done, ...rest] = todo;
-      void saveExample(done, m.doc).then(() => {
-        setTodo(rest);
-        if (rest.length) send({ type: 'example', index: rest[0] });
+  useEffect(() => {
+    void missingExamples().then((todo) => {
+      if (!todo.length) return;
+      const queue = exampleQueue(todo, {
+        send: (message) => web.current?.send(message),
+        save: saveExample,
+        done: () => setOnMessage(null),
       });
-    }
-  };
+      setOnMessage(() => queue);
+    });
+  }, []);
 
-  if (!todo?.length) return null;
+  if (!onMessage) return null;
   return (
     <View
       pointerEvents="none"
