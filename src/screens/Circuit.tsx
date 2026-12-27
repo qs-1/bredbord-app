@@ -1,6 +1,6 @@
 // A circuit's page: its picture, name, maker, description, tags and parts. Three kinds: the user's own
-// (Edit, Share, Duplicate, Delete), a built-in example (Remix), and one someone shared (Remix, Like,
-// Copy link, Report). A remix shows what it was remixed from. Opened from a list, ‹ and › at the end
+// (Edit, Share, Duplicate, Delete), a built-in example (Play, Remix), and one someone shared (Play, Remix,
+// Like, Copy link, Report). A remix shows what it was remixed from. Opened from a list, ‹ and › at the end
 // of the maker's line and a sideways swipe step through it (trail.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { note } from '../dialog';
@@ -19,29 +19,19 @@ import type { Screens } from '../../App';
 import { getAccount, useAccount, idOf } from '../account';
 import {
   circuitNow,
-  createCircuit,
   duplicateCircuit,
-  freeName,
   getCircuit,
   localOf,
   onCircuitsChange,
   pictureNow,
   readCircuit,
   readPicture,
-  savePicture,
   type CircuitInfo,
 } from '../circuits';
 import { getOriginal, getShared, getSharedInfo, keepMine, liked, setHidden, setLiked, sharedNow } from '../community';
 import { fetchMore, nearEnd, stepTo, stepsFrom, type Stop } from '../trail';
-import { askReport, confirmDelete, remixAndOpen } from '../menus';
-import {
-  EXAMPLES,
-  exampleParts,
-  exampleBoardsNow,
-  examplePartsNow,
-  examplePicture,
-  readExampleDoc,
-} from '../examples';
+import { askReport, confirmDelete, remixAndOpen, remixExample, type OpenDesk } from '../menus';
+import { EXAMPLES, exampleParts, exampleBoardsNow, examplePartsNow, examplePicture, readExampleDoc } from '../examples';
 import { saveCsvToFile } from '../files';
 import { partsCsv } from '../csv';
 import { PartPicture } from '../PartPicture';
@@ -50,7 +40,7 @@ import { Icon, type IconName } from '../Px';
 import { ShareSheet, VISIBILITY } from '../ShareSheet';
 import { SchematicModal } from '../SchematicModal';
 import { SignInSheet } from '../SignIn';
-import { fetchPicture, linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
+import { linkFor, pictureUrl, type RemoteCircuit } from '../supabase';
 import { C, F } from '../theme';
 import { ARRIVE, Button, Chip, FadeImage, IconButton, Person } from '../ui';
 import { ago } from './Home';
@@ -438,21 +428,15 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       ? navigation.navigate('Workbench', { id: own.id, name: own.name })
       : keepThen((info) => navigation.navigate('Workbench', { id: info.id, name: info.name })));
 
+  const openDesk: OpenDesk = (to) => navigation.navigate('Workbench', to);
   const remix = async (): Promise<void> => {
-    if (shared) return remixAndOpen(shared, navigation);
-    if (example === undefined) return;
-    const doc = await readExampleDoc(example);
-    // Not made yet (the examples are drawn on first run): the desk makes it, and it's kept once it's open.
-    if (!doc) return navigation.navigate('Workbench', { name: c.name, example, keep: true });
-    const info = await createCircuit(await freeName(c.name), doc, {
-      description: c.description,
-      remixOf: { name: c.name, by: 'Bredbord' },
-    });
-    // Where it can't be read, the desk takes one on the way out.
-    const picture = await fetchPicture(c.picture);
-    if (picture) await savePicture(info.id, picture);
-    navigation.navigate('Workbench', { id: info.id, name: info.name });
+    if (shared) await remixAndOpen(shared, openDesk);
+    else if (example !== undefined) await remixExample(example, openDesk);
   };
+  /** Not for the user's own: those are edited. */
+  const canPlay = !own && !mine;
+  const play = (): void =>
+    openDesk({ name: c.name, play: true, ...(shared ? { code: shared.link_code } : { example }) });
 
   const like = (): void =>
     withAccount('Sign in to like this', async () => {
@@ -523,6 +507,9 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
     ...boards.map((b) => ({ key: `board ${b.name}`, picture: b.picture, name: b.name, count: b.count })),
     ...parts.map(([part, count]) => ({ key: part, picture: part, name: partTitle(part), count })),
   ];
+  // On a narrow phone, somebody else's has more buttons than fit in a row at their usual size.
+  const tight = canPlay && !!shared && width < 400;
+  const small = tight && { width: 44 };
   // Two to a row even in a phone's browser, which is narrower than the app (360 against 411).
   const partCols = Math.max(1, Math.floor((width - 32 + 8) / (150 + 8)));
   const colGap = 8;
@@ -574,7 +561,16 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
       <GestureDetector gesture={pan}>
         <View style={{ flex: 1 }}>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 32 }}>
-            <View style={s.pic}>{c.picture && <FadeImage uri={c.picture} style={s.picImage} />}</View>
+            <Pressable
+              style={s.pic}
+              disabled={!canPlay}
+              onPress={play}
+              accessible={canPlay}
+              accessibilityRole={canPlay ? 'button' : undefined}
+              accessibilityLabel={canPlay ? 'Play' : undefined}
+            >
+              {c.picture && <FadeImage uri={c.picture} style={s.picImage} />}
+            </Pressable>
             <Text style={s.h2}>{c.name}</Text>
 
             <View style={s.byline}>
@@ -607,8 +603,8 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
               {steps.on && <Steps prev={!!steps.prev} next={!!steps.next || steps.more} go={go} />}
             </View>
 
-            <View style={s.actions}>
-              {own || mine ? (
+            <View style={[s.actions, tight && { gap: 6 }]}>
+              {!canPlay ? (
                 <>
                   <Button label="Edit" icon="edit" main onPress={edit} />
                   {own && (
@@ -616,13 +612,26 @@ export function Circuit({ navigation, route }: NativeStackScreenProps<Screens, '
                   )}
                 </>
               ) : (
-                <Button label="Remix" icon="remix" main onPress={() => void remix()} />
+                <>
+                  <Button label="Play" icon="play" main style={tight && { paddingHorizontal: 16 }} onPress={play} />
+                  <Button
+                    label="Remix"
+                    icon={tight ? undefined : 'remix'}
+                    style={{ minWidth: tight ? 72 : 88 }}
+                    onPress={() => void remix()}
+                  />
+                </>
               )}
-              <Button icon="schematic" a11y="Schematic" onPress={() => void openSchematic()} />
+              <Button icon="schematic" a11y="Schematic" style={small} onPress={() => void openSchematic()} />
               {shared && (
                 <>
-                  <Button icon="link" a11y="Copy link" onPress={() => void copyShared()} />
-                  <Button icon={isLiked ? 'heartf' : 'heart'} a11y={isLiked ? 'Liked' : 'Like'} onPress={like} />
+                  <Button icon="link" a11y="Copy link" style={small} onPress={() => void copyShared()} />
+                  <Button
+                    icon={isLiked ? 'heartf' : 'heart'}
+                    a11y={isLiked ? 'Liked' : 'Like'}
+                    style={small}
+                    onPress={like}
+                  />
                 </>
               )}
             </View>

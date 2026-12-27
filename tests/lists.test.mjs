@@ -14,7 +14,7 @@ registerHooks({
 });
 const { PARTS } = await import('../src/generated/parts.ts');
 const { CATALOGUE } = await import('../src/generated/catalogue.ts');
-const { autoTags, partTitle } = await import('../src/parts.ts');
+const { autoTags, chipsOf, partTitle } = await import('../src/parts.ts');
 const { partsCsv } = await import('../src/csv.ts');
 
 test('every part is in the parts CSV, with letters and a number', () => {
@@ -39,6 +39,13 @@ test('the new kinds of part bring their tags', () => {
     'Sensors',
     'Sound',
   ]);
+});
+
+test('an Arduino Uno is one thing in the lists, though it lies on the desk as a board does', () => {
+  assert.deepEqual(autoTags({ uno: 1 }), ['Arduino']);
+  assert.deepEqual(chipsOf({ uno: 1, NE555: 2 }), ['NE555', 'Uno']);
+  const csv = partsCsv({ boards: [{ type: 'uno' }], parts: [{ id: 'p1', def: 'uno' }] });
+  assert.equal(csv.match(/Uno/g).length, 1, csv);
 });
 
 test('every tile of the parts list places something the app has a name for', () => {

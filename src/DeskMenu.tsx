@@ -22,6 +22,7 @@ export function DeskMenu({
   top,
   groups,
   toggles: desk = [],
+  played,
   onHelp,
   onClose,
 }: {
@@ -32,6 +33,8 @@ export function DeskMenu({
   groups: DeskAction[][];
   /** Switches for this circuit on the desk (Hide notes), above the settings. */
   toggles?: { label: string; on: boolean; flip: () => void }[];
+  /** The circuit is only played, so there are no settings for building. */
+  played?: boolean;
   onHelp: () => void;
   onClose: () => void;
 }) {
@@ -52,12 +55,20 @@ export function DeskMenu({
   const toggles: { label: string; on: boolean; flip: () => void }[] = [
     ...desk,
     { label: 'Mute', on: settings.muted, flip: () => setSetting('muted', !settings.muted) },
-    { label: 'Snap boards into line', on: settings.snapping, flip: () => setSetting('snapping', !settings.snapping) },
-    {
-      label: 'Magnifier while placing',
-      on: settings.magnifier,
-      flip: () => setSetting('magnifier', !settings.magnifier),
-    },
+    ...(played
+      ? []
+      : [
+          {
+            label: 'Snap boards into line',
+            on: settings.snapping,
+            flip: () => setSetting('snapping', !settings.snapping),
+          },
+          {
+            label: 'Magnifier while placing',
+            on: settings.magnifier,
+            flip: () => setSetting('magnifier', !settings.magnifier),
+          },
+        ]),
     {
       label: 'Hide pin names',
       on: settings.hidePinNames,
@@ -150,10 +161,19 @@ export function DeskMenu({
   );
 }
 
-const GESTURES: [string, string][] = [
+const LOOKING: [string, string][] = [
   ['Drag the desk', 'Move around'],
   ['Pinch', 'Zoom'],
   ['Twist two fingers', 'Turn the view'],
+];
+const PLAYING: [string, string][] = [
+  ...LOOKING,
+  ['Tap a part', 'Shows what it is and how it’s doing'],
+  ['Press a button or flip a switch', 'Works it. A button is down for as long as you hold it'],
+  ['Drag a knob', 'Turns it'],
+];
+const BUILDING: [string, string][] = [
+  ...LOOKING,
   ['Tap a part', 'Select it. Drag it once it’s selected to move it'],
   ['Tap a hole while wiring', 'Ends the wire there'],
   ['Tap off the holes while wiring', 'Bends the wire there'],
@@ -161,12 +181,21 @@ const GESTURES: [string, string][] = [
   ['Select, then drag', 'Draws a box round several things; taps add more'],
 ];
 
-export function GesturesSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function GesturesSheet({
+  open,
+  played,
+  onClose,
+}: {
+  open: boolean;
+  /** For a circuit that's only played. */
+  played?: boolean;
+  onClose: () => void;
+}) {
   return (
     <BottomSheet open={open} onClose={onClose}>
       <SheetHead left="" onLeft={onClose} title="Touch gestures" right="Done" onRight={onClose} />
       <View style={s.list}>
-        {GESTURES.map(([what, does], i) => (
+        {(played ? PLAYING : BUILDING).map(([what, does], i) => (
           <View key={what} style={[s.gesture, i > 0 && s.line]}>
             <Text style={s.what}>{what}</Text>
             <Text style={s.does}>{does}</Text>

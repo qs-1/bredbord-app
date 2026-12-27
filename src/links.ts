@@ -37,13 +37,19 @@ export const linking: LinkingOptions<Screens> = {
       if (last?.name === 'Home') (last as { params?: object }).params = { tab: 'mine' };
     }
     const last = state?.routes[state.routes.length - 1] as
-      { name: string; params?: { name?: string; example?: string | number } } | undefined;
+      { name: string; params?: { name?: string; example?: string | number; play?: string } } | undefined;
     if (last?.name === 'Workbench') {
-      const named = last.params?.name;
+      const { name: named, play } = last.params ?? {};
       const index = Number(last.params?.example ?? NaN);
       const example = EXAMPLES[index];
+      // /app?play=<code>: that shared circuit, to try. With an example's number, /app?example=6&play=1.
+      if (play) {
+        const what = example ? { name: named ?? example.name, example: index } : { name: named ?? '', code: play };
+        last.params = { ...what, play: true } as never;
+      }
       // /app?example=6 (the landing page's 8-bit computer): that example to look at, running, as on the site.
-      if (example) last.params = { ...last.params, name: named ?? example.name, example: index, run: !named } as never;
+      else if (example)
+        last.params = { ...last.params, name: named ?? example.name, example: index, run: !named } as never;
       // /app on its own (the site's Open simulator): a new circuit, as + does; kept only once something's on it.
       else if (!named) last.params = { name: 'Untitled circuit', fresh: true } as never;
     }
@@ -61,6 +67,12 @@ export const linking: LinkingOptions<Screens> = {
     if (!query) return path;
     const kept = new URLSearchParams(query);
     for (const k of HIDDEN) kept.delete(k);
+    // Played, by its link's code: a computer sent this address opens the circuit's page (src/main.ts in the main project),
+    // and for an example, which has no page, the example.
+    if (kept.has('play')) {
+      kept.set('play', kept.get('code') ?? '1');
+      kept.delete('code');
+    }
     const rest = kept.toString();
     return rest ? `${base}?${rest}` : base;
   },

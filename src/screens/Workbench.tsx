@@ -1,7 +1,7 @@
 // The workbench: the desk (the 3D view and simulator, in a web view) filling the screen, with the
 // app's own bar, tools and sheets round it. The desk and the app talk in messages (src/embed.ts in
 // the main project).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ask, note } from '../dialog';
 import {
   Animated,
@@ -20,7 +20,14 @@ import {
 } from 'react-native';
 import { BackHandler } from '../back';
 import { Press } from '../Press';
-import Reanimated, { FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { LegacyScrollView } from 'react-native-gesture-handler';
 import { TILE_IMAGES } from '../generated/images';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -38,6 +45,17 @@ import {
 import { CodeScreen, type CodeScreenHandle } from '../CodeScreen';
 import { ProbesPanel, ProbesPill, type Lane } from '../Probes';
 import { ProblemsPanel, ProblemsPill, type Problem } from '../Problems';
+import { handCopied, keepCopied } from '../copied';
+import {
+  cardGoes,
+  cardStops as stopsFor,
+  isSideways,
+  RAIL_BUTTON,
+  roomUnderRail,
+  CARD_ASIDE,
+  isAside,
+} from '../desk-layout';
+import { DeskListSheet, type DeskLine } from '../DeskList';
 import { Stepper, type StepperSpec } from '../Stepper';
 import { Slider } from '../Slider';
 import { GameScreen, type PadKey } from '../GamePad';
@@ -55,10 +73,14 @@ import {
   type CircuitInfo,
 } from '../circuits';
 import { DeskKeep, type Workspace } from '../desk-keep';
-import { DeskMenu, GesturesSheet } from '../DeskMenu';
+import { useFieldLift } from '../keyboard';
+import { DeskMenu, GesturesSheet, type DeskAction } from '../DeskMenu';
 import { openFile, saveToFile } from '../files';
 import { SchematicModal } from '../SchematicModal';
-import { getShared } from '../community';
+import { remixAndOpen, remixExample, type OpenDesk } from '../menus';
+import { PlayAbout } from '../PlayAbout';
+import { putToPlay, UNTOLD, type Played } from '../play';
+import type { RemoteCircuit } from '../supabase';
 import { syncOnline } from '../sync';
 import { EXAMPLES } from '../examples';
 import { CATALOGUE, SECTIONS, type Tile } from '../generated/catalogue';
@@ -67,6 +89,8 @@ import { getSettings, setSetting, useSettings } from '../settings';
 import { Sheet, type SheetHandle } from '../Sheet';
 import { C, F, R, WIRE, type WireColor } from '../theme';
 import { ShareSheet } from '../ShareSheet';
+import { TypedValue, type TypedSpec } from '../TypedValue';
+import { VoltKey, type Volts } from '../VoltKey';
 import { BottomSheet, Chip, EASE, SheetHead, Tick } from '../ui';
 
 /** A setting of the selected part, to choose from (the desk's `options`, src/embed-options.ts in the main project). */
@@ -75,12 +99,15 @@ interface DeskOption {
   label: string;
   /**
    * 'choice' (one of), 'swatch' (one of, as colours), 'toggles' (each on or off: `current` is a bit mask),
-   * 'number' (stepped or typed, in `number`), 'buttons' (each choice does something when tapped).
+   * 'number' (stepped or typed, in `number`), 'buttons' (each choice does something when tapped), 'said' (what it is,
+   * not to be set: its one choice).
    */
-  look?: 'choice' | 'swatch' | 'toggles' | 'number' | 'buttons';
+  look?: 'choice' | 'swatch' | 'toggles' | 'number' | 'buttons' | 'said';
   number?: StepperSpec;
   choices: { value: string; label: string; color?: string }[];
   current: string;
+  /** Any other value can be typed; it's sent as typed, under the id 'typed'. */
+  other?: TypedSpec;
 }
 
 /** The selected part's pins, pin 1 first: 'dip' drawn as a chip from above, 'list' one under another. */
@@ -132,7 +159,11 @@ interface DeskState {
   /** What's wrong with the one selected thing while the power's on; everything wrong; Select several on. */
   warning?: string;
   problems?: Problem[];
+  /** The key to the wires' colours, while the electricity shows. */
+  volts?: Volts | null;
   selecting?: boolean;
+  /** There's something to paste; absent from older desks. */
+  canPaste?: boolean;
 }
 
 /** The clock's text as it comes from the desk, for `ClockText` to show. */
@@ -184,6 +215,8 @@ function partRows(columns: number): PartRow[] {
 }
 
 const TOOLS_HEIGHT = 60;
+/** How much of the parts sheet shows part open. */
+const PART_OPEN = 320;
 
 /** The selection sheet: its grip and title row, and each option's row (a label over its choices). */
 const CARD_HEAD = 58;
@@ -298,18 +331,20 @@ function PinDiagram({ pins, lit, onPin }: { pins: DeskPins; lit: number | null; 
   );
 }
 
-/** The speeds circuit time can run at, as the website's speed menu has them. */
+/** The speeds circuit time can run at, as the website's speed menu has them; short, beside the clock, which needs room. */
 const SPEEDS = [
-  { scale: 1, label: 'Real time' },
-  { scale: 0.25, label: 'Quarter speed' },
-  { scale: 0.1, label: 'Tenth speed' },
-  { scale: 0.01, label: 'Hundredth speed' },
-  { scale: 0.001, label: 'Thousandth speed' },
+  { scale: 1, label: 'Real time', short: 'Real time' },
+  { scale: 0.25, label: 'Quarter speed', short: '1/4 speed' },
+  { scale: 0.1, label: 'Tenth speed', short: '1/10 speed' },
+  { scale: 0.01, label: 'Hundredth speed', short: '1/100' },
+  { scale: 0.001, label: 'Thousandth speed', short: '1/1000' },
 ] as const;
 const STRIP_HEIGHT = 46;
 
 export function Workbench({ navigation, route }: NativeStackScreenProps<Screens, 'Workbench'>) {
-  const { id, name, example, remote, keep, fresh, run } = route.params;
+  const { id, name, example, keep, fresh, run } = route.params;
+  /** It's somebody else's, or an example, to be tried: nothing done to it changes or keeps anything (play.ts). */
+  const visiting = !!route.params.play;
   const ran = useRef(false);
   // Its name, which can be changed from here: tapping the title.
   const [title, setTitle] = useState(name);
@@ -319,8 +354,11 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const { width, height: screenHeight } = useWindowDimensions();
   const columns = Math.max(3, Math.floor((width - 16) / 116));
   const rows = useMemo(() => partRows(columns), [columns]);
-  // A shared circuit being looked at: who made it and its description, for when it's kept as a remix.
-  const sharedFrom = useRef<{ by: string; description: string } | null>(null);
+  // What's played: the shared circuit, once it's here (an example has none), what the desk says there is to it, and
+  // whether it's on the desk.
+  const [shared, setShared] = useState<RemoteCircuit | null>(null);
+  const [played, setPlayed] = useState(UNTOLD);
+  const [there, setThere] = useState(false);
   const settings = useSettings();
   const lastBump = useRef(0);
   const insets = useSafeAreaInsets();
@@ -361,6 +399,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   // The Probes panel: open or not, the lanes the desk last sent, and how much time they cover.
   const [probesOpen, setProbesOpen] = useState(false);
   const [problemsOpen, setProblemsOpen] = useState(false);
+  // The list of what's on the desk: open or not, and the lines the desk last sent.
+  const [listOpen, setListOpen] = useState(false);
+  const [deskLines, setDeskLines] = useState<DeskLine[] | null>(null);
   /**
    * The panels that float over the desk (colours, speeds, probes, problems) share the same spot, so one
    * opening shuts the others, and the parts list, the ⋯ menu and framing shut them all.
@@ -382,32 +423,41 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [deskSize, setDeskSize] = useState({ w: 0, h: 0 });
   /** Playing what the selected Pico draws, full screen (GameScreen). */
   const [playing, setPlaying] = useState(false);
-  const [deskNote, setDeskNote] = useState('');
+  /** What's said for a moment at the top of the desk, and whether something won't go: only that has a warning sign. */
+  const [deskNote, setDeskNote] = useState({ text: '', wrong: false });
   const deskNoteA = useRef(new Animated.Value(0)).current;
   const deskNoteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const say = (text: string): void => {
-    setDeskNote(text);
+  const say = (text: string, ms = Math.min(4000, 1800 + text.length * 30), wrong = false): void => {
+    setDeskNote({ text, wrong });
     clearTimeout(deskNoteTimer.current);
     Animated.timing(deskNoteA, { toValue: 1, duration: 140, easing: EASE, useNativeDriver: true }).start();
     deskNoteTimer.current = setTimeout(
       () => Animated.timing(deskNoteA, { toValue: 0, duration: 140, easing: EASE, useNativeDriver: true }).start(),
-      Math.min(4000, 1800 + text.length * 30),
+      ms,
     );
   };
   useEffect(() => () => clearTimeout(deskNoteTimer.current), []);
   const leaving = useRef(false);
+  useEffect(() => {
+    leaving.current = false;
+    return () => void (leaving.current = true);
+  }, []);
   // Keeps the desk's circuit as it changes (desk-keep.ts). An example that's only being looked at isn't
   // one of the user's circuits: it gets its place in the list (and an id) when it's first changed.
   const workspace = useRef<Workspace>(null as unknown as Workspace);
   const keeping = useRef<DeskKeep>(null);
-  keeping.current ??= new DeskKeep(id ?? null, {
-    send: (message) => workspace.current.send(message),
-    make: (doc, from) => workspace.current.make(doc, from),
-    say: (text) => workspace.current.say(text),
-    tell: (title, message) => workspace.current.tell(title, message),
-    cantOpen: (why) => workspace.current.cantOpen(why),
-    cantSave: () => workspace.current.cantSave(),
-  });
+  keeping.current ??= new DeskKeep(
+    id ?? null,
+    {
+      send: (message) => workspace.current.send(message),
+      make: (doc, from) => workspace.current.make(doc, from),
+      say: (text) => workspace.current.say(text),
+      tell: (title, message) => workspace.current.tell(title, message),
+      cantOpen: (why) => workspace.current.cantOpen(why),
+      cantSave: () => workspace.current.cantSave(),
+    },
+    visiting,
+  );
   const saved = keeping.current;
   useEffect(() => () => saved.close(), [saved]);
 
@@ -468,6 +518,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const leave = useCallback((): void => {
     if (leaving.current) return;
     leaving.current = true;
+    if (visiting) return navigation.goBack();
     send({ type: 'deselect' });
     const go = async (): Promise<void> => {
       leaving.current = true;
@@ -477,15 +528,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       setTimeout(() => navigation.goBack(), asked ? 220 : 0);
     };
     void onceKept(() => void go());
-  }, [navigation, send, refreshPicture, onceKept]);
+  }, [navigation, send, refreshPicture, onceKept, visiting]);
 
-  // A new circuit is kept once something is put on it; an example or someone's shared circuit
-  // becomes the user's own as a remix of it.
-  // Kept as a remix, it's "Copy of …" unless it was renamed first, as Tinkercad does, so it's plainly
+  // A new circuit is kept once something is put on it; an example becomes the user's own as a remix of it.
+  // Kept as a remix, it's "Copy of …" unless it was renamed first, so it's plainly
   // the user's own and not the original.
   // One of their own that can't be saved over (`from`) gets a copy beside it, as Duplicate makes.
   const make = async (doc: unknown, from: CircuitInfo | null): Promise<CircuitInfo> => {
-    const isRemix = example !== undefined || !!remote;
+    const isRemix = example !== undefined;
     const info = from
       ? await createCircuit(await freeName(`${from.name} copy`), doc, {
           description: from.description,
@@ -495,12 +545,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       : await createCircuit(
           await freeName(isRemix && titleNow.current === name ? `Copy of ${name}` : titleNow.current),
           doc,
-          isRemix
-            ? {
-                description: example !== undefined ? '' : (sharedFrom.current?.description ?? ''),
-                remixOf: remote ? { name, by: sharedFrom.current?.by ?? '', remote } : { name, by: 'Bredbord' },
-              }
-            : {},
+          isRemix ? { remixOf: { name, by: 'Bredbord' } } : {},
         );
     titleNow.current = info.name;
     setTitle(info.name);
@@ -521,9 +566,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [menuOpen, setMenuOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const docNow = useRef<unknown>(null);
-  const failed = (e: unknown): void => say(e instanceof Error ? e.message : 'That didn’t work. Try again');
+  const failed = (e: unknown): void =>
+    say(e instanceof Error ? e.message : 'That didn’t work. Try again', undefined, true);
   const fileSave = async (): Promise<void> => {
-    if (!docNow.current) return say('Put something on the desk first');
+    if (!docNow.current) return say(visiting ? 'Still loading' : 'Put something on the desk first');
     try {
       const file = await saveToFile(titleNow.current, docNow.current);
       if (file) say(`Saved ${file}`);
@@ -609,6 +655,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     else void saved.id?.then((to) => updateCircuit(to, { name: next })).catch(failed);
   };
 
+  const remixing = useRef(false);
+  /** A copy of what's played, as its page makes one, opened to be edited in this one's place. */
+  const remix = async (): Promise<void> => {
+    if (remixing.current) return;
+    remixing.current = true;
+    const open: OpenDesk = (to) => {
+      if (!leaving.current) navigation.replace('Workbench', to);
+      // They went back while it was being made. (One the desk was to make, with no id yet, isn't.)
+      else if (to.id) note(`Copied as ${to.name}, in My circuits`);
+    };
+    if (shared) await remixAndOpen(shared, open);
+    else if (example !== undefined) await remixExample(example, open);
+    remixing.current = false;
+  };
+
   const startFraming = async (): Promise<void> => {
     if (!saved.id) return say('Put something on the desk first');
     send({ type: 'cancel' });
@@ -656,9 +717,33 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       hideWires: now.hideWires,
       snapping: now.snapping,
       muted: now.muted,
+      electricity: now.electricity,
+      marks: now.marks,
     });
   }, [send]);
   useEffect(deskSettings, [settings, deskSettings]);
+  const queryDesk = useCallback((query: string | null) => send({ type: 'list', query }), [send]);
+
+  // The page of who made what's played opens over it: it's paused till that's gone, or it would be heard from under it,
+  // and from under the next one that's played.
+  const running = useRef(false);
+  running.current = state.on && !state.paused;
+  useEffect(() => {
+    if (!visiting) return;
+    let waits = false;
+    const over = navigation.addListener('blur', () => {
+      waits = running.current;
+      if (waits) send({ type: 'pause' });
+    });
+    const back = navigation.addListener('focus', () => {
+      if (waits) send({ type: 'pause' });
+      waits = false;
+    });
+    return () => {
+      over();
+      back();
+    };
+  }, [visiting, navigation, send]);
 
   // The screen stays on while the circuit runs, if that's wanted.
   useEffect(() => {
@@ -678,20 +763,36 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     switch (m.type) {
       case 'ready':
         deskSettings();
-        // One of the user's own by now, though it may have been opened as an example.
-        if (saved.id) void saved.open();
-        else if (example !== undefined) send({ type: 'example', index: example });
-        else if (remote)
-          void getShared({ id: remote })
+        // Before the circuit, so that it's fitted into what's left of the desk.
+        send({ type: 'covered', ...coveredNow.current, show: false });
+        if (visiting) {
+          void putToPlay(send, route.params, shared)
             .then((r) => {
-              if (!r?.doc) return note('It couldn’t be opened');
-              sharedFrom.current = { by: r.maker?.username ?? '', description: r.description };
-              send({ type: 'load', doc: r.doc });
+              if (!r) return;
+              setShared(r);
+              titleNow.current = r.title;
+              setTitle(r.title);
             })
-            .catch(() => note('It couldn’t be opened. Are you online?'));
+            .catch((e: Error) => {
+              if (!leaving.current) workspace.current.cantOpen(e.message);
+            });
+          return;
+        }
+        void handCopied(send).then(() => {
+          // One of the user's own by now, though it may have been opened as an example.
+          if (saved.id) void saved.open();
+          else if (example !== undefined) send({ type: 'example', index: example });
+        });
+        return;
+      case 'copied':
+        void keepCopied(m.text as string);
+        return;
+      case 'visit':
+        setPlayed(m as unknown as Played);
         return;
       case 'loaded':
         docNow.current = m.doc;
+        setThere(true);
         if (keep && !saved.id) void saved.changed(m.doc);
         else void saved.loaded(m.doc, m.key as number | undefined, m.whole as boolean | undefined);
         if (route.params.frame) void startFraming();
@@ -701,6 +802,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         }
         return;
       case 'unopened':
+        if (visiting) return workspace.current.cantOpen(m.error as string);
         void saved.unopened(m.key as number, m.error as string);
         return;
       case 'finished':
@@ -731,6 +833,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       case 'traces':
         setLanes(m.lanes as Lane[]);
         return;
+      case 'list':
+        setDeskLines(m.lines as DeskLine[]);
+        return;
       case 'clock':
         clock.set(m.text as string);
         return;
@@ -759,8 +864,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         );
         return;
       case 'toast':
-        // The desk's own messages ("No hole for the other leg there") show on the desk, at the top.
-        return say(m.text as string);
+        // The desk's own messages ("No hole for the other leg there") show on the desk, at the top. One it wants up for
+        // a while is a tip.
+        return say(m.text as string, m.ms as number | undefined, m.ms === undefined);
       case 'slow': {
         const { graphics, graphicsPicked } = getSettings();
         if (graphicsPicked || graphics === 'low') return;
@@ -774,16 +880,19 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const task = useHeld(state.task);
   const selection = useHeld(state.selection);
   useEffect(() => {
-    if (!task) setPlacing(null);
+    if (task) return;
+    setPlacing(null);
   }, [task]);
   const showCard = !!selection && !task && !partsOpen;
   // Pause, Step and the speed, only while the circuit runs, nothing's being put down and no board's web page is over it.
   const stripOn = state.on && !state.task && !framing && !state.page;
-  const speedLabel = SPEEDS.find((x) => x.scale === (state.scale ?? 1))?.label ?? 'Real time';
+  const speed = SPEEDS.find((x) => x.scale === (state.scale ?? 1)) ?? SPEEDS[0];
 
   // Back shuts what's open, one thing at a time, and then leaves.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // The screen on top of this one goes first: the page of who made what's played.
+      if (!navigation.isFocused()) return false;
       if (framing) cancelFraming();
       else if (playing) setPlaying(false);
       else if (state.page) send({ type: 'page', on: false });
@@ -814,6 +923,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     state.selection,
     send,
     leave,
+    navigation,
   ]);
 
   // The desk sends traces only while the panel is open.
@@ -828,9 +938,35 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     if (!hasProbes) setProbesOpen(false);
   }, [probesOpen, hasProbes, span, send]);
 
-  const partStops = useMemo(() => [0, 320, 560] as const, []);
+  const sideways = isSideways(width, screenHeight);
+  // On its side, the card stands at the right with the desk beside it, and nothing rides on it.
+  const aside = isAside(width - insets.left - insets.right, screenHeight);
+  /** The desk between the top bar and the tools. */
+  const deskRoom = screenHeight - insets.top - 52 - (TOOLS_HEIGHT + insets.bottom);
+  const partsTop = Math.min(560, deskRoom - 12);
+  // What's played has About in the parts sheet's place, no taller than what's in it.
+  const [aboutHeight, setAboutHeight] = useState(PART_OPEN);
+  const partStops = useMemo(() => {
+    const usual = Math.min(PART_OPEN, partsTop);
+    if (!visiting) return partsTop > PART_OPEN + 24 ? [0, usual, partsTop] : [0, usual];
+    return stopsFor({
+      usual: Math.min(usual, aboutHeight),
+      whole: aboutHeight,
+      least: 0,
+      most: partsTop,
+      room: partsTop,
+    });
+  }, [partsTop, visiting, aboutHeight]);
+  // Turned while it's up, it goes to where it stops now.
+  useEffect(() => {
+    if (partsOpen) parts.current?.go(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partStops]);
+  // A number typed on the card would be under the keyboard; the sheets over them keep clear by themselves.
+  const lift = useFieldLift(!renaming && !listOpen && !shareId && !codeOpen);
+  const foot = TOOLS_HEIGHT + insets.bottom + lift;
   // What floats over the desk sits above the tool bar.
-  const above = TOOLS_HEIGHT + insets.bottom + 12;
+  const above = foot + 12;
   // Through a blink of no selection, the card keeps what it showed rather than folding up and back.
   const lastSelected = useRef(state);
   if (state.selection) lastSelected.current = state;
@@ -854,16 +990,35 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const [aboutOpen, setAboutOpen] = useState(false);
   // How tall the card is with everything in it, as drawn: its fully open stop.
   const [cardHeight, setCardHeight] = useState(0);
+  // Somebody who has only come to look gets one for everything: it says what that is.
   const hasCard =
-    options.length > 0 || !!pins || knob !== null || !!play || !!memory || !!cpu || code !== null || !!about;
+    visiting ||
+    options.length > 0 ||
+    !!pins ||
+    knob !== null ||
+    !!play ||
+    !!memory ||
+    !!cpu ||
+    code !== null ||
+    !!about;
   const pinRows = pins ? (pins.layout === 'dip' ? pins.names.length / 2 : pins.names.length) : 0;
-  const sub = cs.selection?.sub;
+  // What it reads stands beside its name, or under it when the name is too long for both.
+  const longName = (cs.selection?.title.length ?? 0) > 18;
+  const sub = cs.selection?.sub || (one && longName ? state.reading : '') || '';
+  const reading = one && sub !== state.reading ? state.reading : '';
   const warning = one ? (cs.warning ?? '') : '';
+  // A desk from before there was Cut says nothing about pasting.
+  const canCut = state.canPaste !== undefined;
+  // Rotate, Duplicate, Cut and Delete stand on the card, or on the running strip that stands on it.
+  const strip = stripOn ? STRIP_HEIGHT + 8 : 0;
+  /** Room for it. Played, the power comes on by itself: kept from the start, so that the circuit's fitted above it. */
+  const stripRoom = visiting ? STRIP_HEIGHT + 8 : strip;
+  const rails = visiting ? 0 : canCut ? 4 : 3;
+  const railRoom = roomUnderRail(deskRoom, rails, sideways);
   const cardStops = useMemo(() => {
+    const head = CARD_HEAD + (sub ? CARD_SUB : 0) + (warning ? WARN_ROW : 0);
     const base =
-      CARD_HEAD +
-      (sub ? CARD_SUB : 0) +
-      (warning ? WARN_ROW : 0) +
+      head +
       (options.length + (knob !== null ? 1 : 0) + (wifi ? 1 : 0)) * OPTION_ROW +
       (play ? OPTION_ROW : 0) +
       (pins ? PINS_ROW : 0) +
@@ -875,13 +1030,22 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       8;
     // Fully open: everything in it, as drawn, but never over the bar at the top.
     // (and the running strip, which rides on it, kept in view under the bar).
-    const cap = screenHeight - insets.top - 64 - (stripOn ? STRIP_HEIGHT + 16 : 8) - (TOOLS_HEIGHT + insets.bottom);
-    const full = Math.min(cap, cardHeight || base + (pins ? pinRows * PIN_ROW + 12 : 0));
-    return full > base + 24 ? [0, Math.min(base, cap), full] : [0, Math.min(Math.max(base, full), cap)];
+    const cap = aside
+      ? deskRoom - 8
+      : screenHeight - insets.top - 64 - (stripOn ? STRIP_HEIGHT + 16 : 8) - (TOOLS_HEIGHT + insets.bottom);
+    return stopsFor({
+      usual: base,
+      whole: cardHeight || base + (pins ? pinRows * PIN_ROW + 12 : 0),
+      least: head + OPTION_ROW,
+      most: cap,
+      room: aside ? cap : railRoom - strip,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     cardHeight,
     screenHeight,
+    aside,
+    railRoom,
     stripOn,
     options.length,
     !!pins,
@@ -909,20 +1073,35 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const wantTop = useRef(false);
   // How much of the card shows, frame by frame: what sits on top of it rides with it as it moves.
   const cardShown = useSharedValue(0);
-  const onCard = useAnimatedStyle(() => ({ transform: [{ translateY: -cardShown.value }] }));
+  const onCard = useAnimatedStyle(() => ({ transform: [{ translateY: aside ? 0 : -cardShown.value }] }));
   // While the circuit runs, the running strip sits on the card too, and the rest stands on the strip.
   const stripLift = useSharedValue(0);
-  const onStrip = useAnimatedStyle(() => ({ transform: [{ translateY: -cardShown.value - stripLift.value }] }));
-  // Rotate, Duplicate and Delete would ride up off the screen with a tall card: they fade out on the way.
-  const railRoom = screenHeight - insets.top - 64 - (TOOLS_HEIGHT + insets.bottom) - 12 - 3 * 46;
+  const onStrip = useAnimatedStyle(() => ({
+    transform: [{ translateY: (aside ? 0 : -cardShown.value) - stripLift.value }],
+  }));
+  // The buttons would ride up off the screen with a tall card: they fade out on the way.
   const railFade = useAnimatedStyle(() => {
-    const over = cardShown.value + stripLift.value - railRoom;
+    const over = aside ? 0 : cardShown.value + stripLift.value - railRoom;
     return { opacity: over <= 0 ? 1 : Math.max(0, 1 - over / 60) };
   });
   useEffect(() => {
-    stripLift.value = withTiming(stripOn ? STRIP_HEIGHT + 8 : 0, { duration: 140 });
-    if (!stripOn) setSpeeds(false);
-  }, [stripOn, stripLift]);
+    stripLift.value = withTiming(strip, { duration: 140 });
+    if (!strip) setSpeeds(false);
+  }, [strip, stripLift]);
+  // The desk keeps what's selected in sight above the card: told where the card came to rest, not on its way there.
+  const cardUp = showCard && hasCard && cardAt > 0;
+  /** What stands at the foot of the desk keeps clear of a card at the right. */
+  const beside = aside && (cardUp || (visiting && partsOpen)) ? { right: CARD_ASIDE + insets.right } : null;
+  // The desk runs on under the tool bar, and under what rides on that: the card, or beside it the row of buttons.
+  const covers =
+    TOOLS_HEIGHT +
+    insets.bottom +
+    (aside ? (cardUp && rails ? RAIL_BUTTON + 12 : 0) : showCard && hasCard ? (cardStops[cardAt] ?? 0) : 0) +
+    stripRoom;
+  const covered = { height: covers, right: beside ? beside.right : 0 };
+  const coveredNow = useRef(covered);
+  coveredNow.current = covered;
+  const shownFor = useRef('');
   const [pinAt, setPinAt] = useState<number | null>(null);
   // A new selection starts with its pins folded and none of them lit.
   const selectionKey = `${cs.selection?.title}|${cs.selection?.ref}|${cs.selection?.count}`;
@@ -934,12 +1113,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   }, [selectionKey, send]);
   useEffect(
     () => {
-      card.current?.go(showCard && hasCard ? (keepTop.current || wantTop.current ? cardTop : 1) : 0);
+      const to = cardGoes(showCard && hasCard, cardAt, keepTop.current || wantTop.current ? cardTop : 1);
+      if (to === null) return;
+      card.current?.go(to);
       wantTop.current = false;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [showCard, hasCard, stopsKey, selectionKey],
   );
+  useEffect(() => {
+    // Once for each thing selected and each stop: a warning that comes up doesn't move a desk that's been moved since.
+    const at = cardUp ? `${selectionKey} ${aside ? 'aside' : cardAt}` : '';
+    send({ type: 'covered', ...coveredNow.current, show: !!at && at !== shownFor.current });
+    shownFor.current = at;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered.height, covered.right, cardUp, aside, selectionKey, cardAt, send]);
   useEffect(() => {
     if (partsOpen) shutPanels();
   }, [partsOpen]);
@@ -952,6 +1140,22 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
     if (state.selection && partsOpen && !state.task) parts.current?.go(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectionKey]);
+  const openSchematic = (): void => (docNow.current ? setSchematicOpen(true) : say('Still loading'));
+  const toFileAction: DeskAction = { label: 'Save to file', icon: 'save', onPress: () => void fileSave() };
+  const listAction: DeskAction[] = canCut
+    ? [
+        {
+          label: 'On this desk',
+          icon: 'list',
+          onPress: () => {
+            shutPanels();
+            lowerParts();
+            setListOpen(true);
+          },
+        },
+      ]
+    : [];
+  const railLine = sideways ? s.railLineRow : s.railLine;
   const tapPin = (i: number): void => {
     const next = pinAt === i ? null : i;
     setPinAt(next);
@@ -980,11 +1184,12 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <>
             <Pressable
               style={s.titleBox}
+              disabled={visiting}
               onPress={() => {
                 setNewTitle(titleNow.current);
                 setRenaming(true);
               }}
-              accessibilityLabel="Rename"
+              accessibilityLabel={visiting ? undefined : 'Rename'}
             >
               <Text style={s.title} numberOfLines={1}>
                 {title}
@@ -1019,7 +1224,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         onLayout={(e) => setDeskSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
       >
         <DeskPage ref={web} page="desk" style={{ backgroundColor: C.desk }} onMessage={onMessage} />
-        {!!deskNote && (
+        {settings.electricity && !playing && !framing && (
+          <VoltKey volts={state.volts} wire={state.selection?.count === 1 && !hasCard ? (state.reading ?? '') : ''} />
+        )}
+        {visiting && !there && (
+          <Reanimated.View entering={FadeIn.delay(600)} exiting={SINK} pointerEvents="none" style={s.waiting}>
+            <Text style={s.waitingText}>Getting the circuit</Text>
+          </Reanimated.View>
+        )}
+        {!!deskNote.text && (
           <Animated.View
             pointerEvents="none"
             style={[
@@ -1030,8 +1243,8 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
               },
             ]}
           >
-            <Icon name="warn" color="#fff" />
-            <Text style={s.deskNoteText}>{deskNote}</Text>
+            {deskNote.wrong && <Icon name="warn" color="#fff" />}
+            <Text style={s.deskNoteText}>{deskNote.text}</Text>
           </Animated.View>
         )}
         <View style={[s.view, playing && { display: 'none' }]}>
@@ -1093,7 +1306,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           !state.task &&
           !partsOpen &&
           !framing && (
-            <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+            <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onStrip]}>
               <View pointerEvents="box-none" style={s.pills}>
                 {hasProbes && (
                   <Reanimated.View entering={RISE} exiting={SINK}>
@@ -1120,7 +1333,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Reanimated.View>
           )}
         {problemsOpen && problems.length > 0 && !state.task && !framing && (
-          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onStrip]}>
             <Reanimated.View pointerEvents="box-none" entering={RISE} exiting={SINK} style={StyleSheet.absoluteFill}>
               <ProblemsPanel
                 problems={problems}
@@ -1134,7 +1347,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           </Reanimated.View>
         )}
         {probesOpen && hasProbes && !state.task && !framing && (
-          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onStrip]}>
             <Reanimated.View pointerEvents="box-none" entering={RISE} exiting={SINK} style={StyleSheet.absoluteFill}>
               <ProbesPanel
                 lanes={lanes}
@@ -1147,14 +1360,16 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           </Reanimated.View>
         )}
         {showCard &&
+          rails > 0 &&
           !playing &&
           !probesOpen &&
           !problemsOpen &&
           !colours &&
           !speeds &&
-          !(cardAt === 2 && cardStops[2] + (stripOn ? STRIP_HEIGHT + 8 : 0) > railRoom) && (
-            <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip, railFade]}>
-              <Reanimated.View entering={RISE} exiting={SINK} style={s.rail}>
+          // Half a unit over is only rounding.
+          (aside || (cardStops[cardAt] ?? 0) + strip < railRoom + 1) && (
+            <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onStrip, railFade]}>
+              <Reanimated.View entering={RISE} exiting={SINK} style={[s.rail, sideways && s.railRow]}>
                 {cs.selection?.rotate !== false && (
                   <Press
                     style={s.railBtn}
@@ -1166,15 +1381,25 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   </Press>
                 )}
                 <Press
-                  style={[s.railBtn, cs.selection?.rotate !== false && s.railLine]}
+                  style={[s.railBtn, cs.selection?.rotate !== false && railLine]}
                   onPress={() => send({ type: 'duplicate' })}
                   accessibilityLabel="Duplicate"
                   android_ripple={{ color: C.press }}
                 >
                   <Icon name="duplicate" color={C.ink} />
                 </Press>
+                {canCut && (
+                  <Press
+                    style={[s.railBtn, railLine]}
+                    onPress={() => send({ type: 'cut' })}
+                    accessibilityLabel="Cut"
+                    android_ripple={{ color: C.press }}
+                  >
+                    <Icon name="cut" color={C.ink} />
+                  </Press>
+                )}
                 <Press
-                  style={[s.railBtn, s.railLine]}
+                  style={[s.railBtn, railLine]}
                   onPress={() => send({ type: 'delete' })}
                   accessibilityLabel="Delete"
                   android_ripple={{ color: C.press }}
@@ -1185,7 +1410,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
             </Reanimated.View>
           )}
         {colours && (
-          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onStrip]}>
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onStrip]}>
             <Reanimated.View entering={RISE} exiting={SINK} style={s.colours}>
               <View style={s.swatches}>
                 {(Object.keys(WIRE) as WireColor[]).map((c) => (
@@ -1216,7 +1441,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           </Reanimated.View>
         )}
         {stripOn && !playing && (
-          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, onCard]}>
+          <Reanimated.View pointerEvents="box-none" style={[s.ride, { bottom: above }, beside, onCard]}>
             {speeds && (
               <Reanimated.View entering={RISE} exiting={SINK} style={s.speeds}>
                 {SPEEDS.map((x, i) => (
@@ -1257,10 +1482,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   setSpeeds(!speeds);
                 }}
                 android_ripple={{ color: C.press }}
-                accessibilityLabel={`Speed: ${speedLabel}`}
+                accessibilityLabel={`Speed: ${speed.label}`}
               >
                 <Text style={s.stripText} numberOfLines={1}>
-                  {speedLabel}
+                  {speed.short}
                 </Text>
                 <Icon name="chev" color={C.ink2} />
               </Press>
@@ -1274,9 +1499,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         position={cardShown}
         stops={cardStops}
         dragAll
+        side={aside ? { width: CARD_ASIDE, right: insets.right } : null}
         onMoving={cardMoved}
         onHeight={(h) => setCardHeight(Math.ceil(h) + 8)}
-        bottom={TOOLS_HEIGHT + insets.bottom}
+        bottom={foot}
         onSettle={(i) => {
           setCardAt(i);
           if (i === 0 && state.selection && hasCard) send({ type: 'deselect' });
@@ -1288,9 +1514,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                 {cs.selection?.title ?? ''}
               </Text>
               {!!cs.selection?.ref && <Text style={s.cardRef}>{cs.selection.ref}</Text>}
-              {!!state.reading && one && (
+              {!!reading && (
                 <Text style={s.cardReading} numberOfLines={1}>
-                  {state.reading}
+                  {reading}
                 </Text>
               )}
             </View>
@@ -1317,7 +1543,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           {wifi && (
             <View style={s.option}>
               <Text style={s.optionLabel}>WiFi</Text>
-              <Text style={s.wifi} numberOfLines={2}>
+              <Text style={s.said} numberOfLines={2}>
                 {wifi.text}
               </Text>
               <View style={{ paddingRight: 16 }}>
@@ -1343,10 +1569,15 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           {options.map((o) => (
             <View key={`${cs.selection?.ref} ${o.id}`} style={s.option}>
               {o.look !== 'buttons' && <Text style={s.optionLabel}>{o.label}</Text>}
-              {o.look === 'number' && o.number ? (
+              {o.look === 'said' ? (
+                <Text style={s.said}>{o.choices[0]?.label}</Text>
+              ) : o.look === 'number' && o.number ? (
                 <Stepper spec={o.number} onChange={(value) => send({ type: 'option', id: o.id, value })} />
               ) : (
-                <ChoiceRow at={o.look === 'toggles' ? -1 : o.choices.findIndex((c) => c.value === o.current)}>
+                <ChoiceRow
+                  at={o.look === 'toggles' ? -1 : o.choices.findIndex((c) => c.value === o.current)}
+                  alone={o.look === 'buttons'}
+                >
                   {o.choices.map((c) =>
                     o.look === 'buttons' ? (
                       <Chip
@@ -1375,6 +1606,13 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                         onPress={() => send({ type: 'option', id: o.id, value: c.value })}
                       />
                     ),
+                  )}
+                  {o.other && (
+                    <TypedValue
+                      spec={o.other}
+                      label={o.label}
+                      onTyped={(value) => send({ type: 'option', id: 'typed', value })}
+                    />
                   )}
                 </ChoiceRow>
               )}
@@ -1440,52 +1678,68 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         bottom={TOOLS_HEIGHT + insets.bottom}
         onMoving={partsMoved}
         onSettle={(i) => setPartsOpen(i > 0)}
-        header={<Text style={s.sheetTitle}>Parts</Text>}
+        dragAll={visiting}
+        onHeight={visiting ? (h) => setAboutHeight(Math.ceil(h)) : undefined}
+        side={visiting && aside ? { width: CARD_ASIDE, right: insets.right } : null}
+        header={<Text style={s.sheetTitle}>{visiting ? title : 'Parts'}</Text>}
       >
-        <FlatList
-          data={rows}
-          keyExtractor={(r) => ('head' in r ? r.head : r.tiles[0].id)}
-          contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 16 }}
-          renderItem={({ item }) =>
-            'head' in item ? (
-              <Text style={s.partHead}>{item.head}</Text>
-            ) : (
-              <View style={s.tileRow}>
-                {Array.from({ length: columns }, (_, i) => item.tiles[i]).map((t, i) =>
-                  t ? (
-                    <Press
-                      key={t.id}
-                      style={s.tile}
-                      onPress={() => {
-                        parts.current?.go(0);
-                        setPlacing(t);
-                        send(t.send);
-                      }}
-                      android_ripple={{ color: C.press }}
-                    >
-                      <Image source={TILE_IMAGES[t.id]} style={{ width: 56, height: 42 }} fadeDuration={0} />
-                      <Text style={s.tileName} numberOfLines={1}>
-                        {t.name}
-                      </Text>
-                      <Text style={s.tileSub} numberOfLines={1}>
-                        {t.sub}
-                      </Text>
-                    </Press>
-                  ) : (
-                    <View key={i} style={[s.tile, { borderColor: 'transparent' }]} />
-                  ),
-                )}
-              </View>
-            )
-          }
-        />
+        {visiting ? (
+          <PlayAbout
+            shared={shared}
+            played={played}
+            onMaker={(username) => navigation.push('Profile', { username })}
+            onNote={(index) => {
+              send({ type: 'toNote', index });
+              lowerParts();
+            }}
+          />
+        ) : (
+          <FlatList
+            data={rows}
+            keyExtractor={(r) => ('head' in r ? r.head : r.tiles[0].id)}
+            contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 16 }}
+            renderItem={({ item }) =>
+              'head' in item ? (
+                <Text style={s.partHead}>{item.head}</Text>
+              ) : (
+                <View style={s.tileRow}>
+                  {Array.from({ length: columns }, (_, i) => item.tiles[i]).map((t, i) =>
+                    t ? (
+                      <Press
+                        key={t.id}
+                        style={s.tile}
+                        onPress={() => {
+                          parts.current?.go(0);
+                          setPlacing(t);
+                          send(t.send);
+                        }}
+                        android_ripple={{ color: C.press }}
+                      >
+                        <Image source={TILE_IMAGES[t.id]} style={{ width: 56, height: 42 }} fadeDuration={0} />
+                        <Text style={s.tileName} numberOfLines={2}>
+                          {t.name}
+                        </Text>
+                        <Text style={s.tileSub} numberOfLines={1}>
+                          {t.sub}
+                        </Text>
+                      </Press>
+                    ) : (
+                      <View key={i} style={[s.tile, { borderColor: 'transparent' }]} />
+                    ),
+                  )}
+                </View>
+              )
+            }
+          />
+        )}
       </Sheet>
 
       {codeOpen && (
         <CodeScreen
           ref={codeScreen}
           terminal={cs.terminal}
-          title={`${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
+          // Opened from the tools, it may have nothing to do with what's selected.
+          title={code === null ? '' : `${state.selection?.title ?? ''} ${state.selection?.ref ?? ''}`.trim()}
           send={send}
           onClose={() => {
             send({ type: 'codeOpen', on: false });
@@ -1514,8 +1768,14 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         top={insets.top + 52}
         onClose={() => setMenuOpen(false)}
         onHelp={() => setHelpOpen(true)}
-        toggles={
-          state.notes
+        played={visiting}
+        toggles={[
+          {
+            label: 'Show voltage and current',
+            on: settings.electricity,
+            flip: () => setSetting('electricity', !settings.electricity),
+          },
+          ...(state.notes && !visiting
             ? [
                 {
                   label: 'Hide notes',
@@ -1523,29 +1783,49 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
                   flip: () => send({ type: 'notes', on: state.notesShown === false }),
                 },
               ]
-            : []
-        }
-        groups={[
-          [
-            { label: 'Open file', icon: 'open', onPress: () => void fileOpen() },
-            { label: 'Add from file', icon: 'addfile', onPress: () => void fileAdd() },
-            { label: 'Save to file', icon: 'save', onPress: () => void fileSave() },
-          ],
-          [
-            { label: 'Details', icon: 'pencil', onPress: () => void editDetails() },
-            { label: 'Share', icon: 'share', onPress: () => void share() },
-            { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
-          ],
-          [
-            {
-              label: 'Schematic',
-              icon: 'schematic',
-              onPress: () => (docNow.current ? setSchematicOpen(true) : say('Still loading')),
-            },
-          ],
+            : []),
         ]}
+        groups={
+          visiting
+            ? [[toFileAction, ...listAction]]
+            : [
+                [
+                  { label: 'Open file', icon: 'open', onPress: () => void fileOpen() },
+                  { label: 'Add from file', icon: 'addfile', onPress: () => void fileAdd() },
+                  toFileAction,
+                ],
+                [
+                  { label: 'Details', icon: 'pencil', onPress: () => void editDetails() },
+                  { label: 'Share', icon: 'share', onPress: () => void share() },
+                  { label: 'Duplicate', icon: 'duplicate', onPress: () => void duplicate() },
+                ],
+                [
+                  ...(state.canPaste
+                    ? [
+                        {
+                          label: 'Paste',
+                          icon: 'paste' as const,
+                          onPress: () => (lowerParts(), send({ type: 'paste' })),
+                        },
+                      ]
+                    : []),
+                  ...listAction,
+                  { label: 'Schematic', icon: 'schematic', onPress: openSchematic },
+                ],
+              ]
+        }
       />
-      <GesturesSheet open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <GesturesSheet open={helpOpen} played={visiting} onClose={() => setHelpOpen(false)} />
+      <DeskListSheet
+        open={listOpen}
+        lines={deskLines}
+        onQuery={queryDesk}
+        onPick={(index) => {
+          send({ type: 'pick', index });
+          setListOpen(false);
+        }}
+        onClose={() => setListOpen(false)}
+      />
       <BottomSheet open={renaming} onClose={() => setRenaming(false)}>
         <SheetHead left="Cancel" onLeft={() => setRenaming(false)} title="Name" right="Save" onRight={rename} />
         <TextInput
@@ -1573,6 +1853,39 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
           <Press style={[s.frameBtn, s.frameUse]} onPress={takeFramed} android_ripple={{ color: C.press }}>
             <Text style={[s.frameBtnText, { color: '#fff' }]}>Use this view</Text>
           </Press>
+        </View>
+      ) : visiting ? (
+        <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
+          {/* All at once, when the desk has said what there is: none may come between two others under a finger. */}
+          {there && (
+            <>
+              <Tool icon="list" label="About" on={partsOpen} onPress={() => parts.current?.go(partsOpen ? 0 : 1)} />
+              {played.code && (
+                <Tool
+                  icon="code"
+                  label="Code"
+                  onPress={() => {
+                    lowerParts();
+                    setCodeOpen(true);
+                  }}
+                />
+              )}
+              {played.notes.length > 0 && (
+                <Tool
+                  icon="note"
+                  label="Notes"
+                  on={!!state.notesShown}
+                  onPress={() => {
+                    // Under the sheet nobody would see them come or go: that makes way, and they show.
+                    send({ type: 'notes', on: partsOpen || !state.notesShown });
+                    lowerParts();
+                  }}
+                />
+              )}
+              <Tool icon="schematic" label="Schematic" onPress={openSchematic} />
+              <Tool icon="remix" label="Remix" onPress={() => void remix()} />
+            </>
+          )}
         </View>
       ) : (
         <View style={[s.tools, { paddingBottom: insets.bottom, height: TOOLS_HEIGHT + insets.bottom }]}>
@@ -1627,7 +1940,7 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
 }
 
 /** Choices in a row that slides, with the one that's chosen (`at`) in sight when it comes up. */
-function ChoiceRow({ at, children }: { at: number; children: React.ReactNode[] }) {
+function ChoiceRow({ at, alone, children }: { at: number; alone?: boolean; children: React.ReactNode }) {
   const row = useRef<React.ComponentRef<typeof LegacyScrollView>>(null);
   const shown = useRef(false);
   return (
@@ -1636,9 +1949,9 @@ function ChoiceRow({ at, children }: { at: number; children: React.ReactNode[] }
       horizontal
       showsHorizontalScrollIndicator={false}
       overScrollMode="never"
-      contentContainerStyle={s.optionChoices}
+      contentContainerStyle={[s.optionChoices, alone && { paddingLeft: 16 }]}
     >
-      {children.map((child, i) => (
+      {Children.toArray(children).map((child, i) => (
         <View
           key={i}
           onLayout={(e) => {
@@ -1696,6 +2009,8 @@ const s = StyleSheet.create({
   },
   powerText: { fontFamily: F.medium, fontSize: 14, color: C.ink },
   desk: { flex: 1, backgroundColor: C.desk },
+  waiting: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  waitingText: { fontFamily: F.regular, fontSize: 15, color: C.ink3 },
   view: {
     position: 'absolute',
     left: 12,
@@ -1768,16 +2083,16 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     elevation: 4,
   },
-  stripBtn: { height: '100%', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  stripBtn: { height: '100%', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
   stripLine: { borderLeftWidth: 1, borderLeftColor: C.line },
   stripText: { fontFamily: F.regular, fontSize: 14, color: C.ink },
   // Circuit time keeps one width (four digits), so nothing beside it shifts as it counts.
   clock: {
     flex: 1,
     textAlign: 'right',
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     fontFamily: F.mono,
-    fontSize: 14,
+    fontSize: 13,
     color: C.ink2,
     fontVariant: ['tabular-nums'],
   },
@@ -1806,6 +2121,7 @@ const s = StyleSheet.create({
   // hangs out of its box, and the desk then let go of the part before Delete could delete it.
   ride: { position: 'absolute', left: 0, right: 0, top: 0 },
   pills: { position: 'absolute', left: 12, bottom: 0, flexDirection: 'row', gap: 8 },
+  // Over the hint, or beside it on a phone on its side, where they'd cover the whole desk.
   cardWarn: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
   cardWarnText: { flex: 1, fontFamily: F.regular, fontSize: 13, lineHeight: 17, color: C.bad },
   colours: {
@@ -1939,7 +2255,7 @@ const s = StyleSheet.create({
     borderTopColor: C.line,
   },
   optionLabel: { width: 92, flexShrink: 0, fontFamily: F.regular, fontSize: 13, color: C.ink2, paddingLeft: 16 },
-  wifi: { flex: 1, fontFamily: F.regular, fontSize: 13, color: C.ink },
+  said: { flex: 1, fontFamily: F.regular, fontSize: 13, color: C.ink },
   optionChoices: { gap: 6, paddingRight: 16, alignItems: 'center' },
   rail: {
     position: 'absolute',
@@ -1952,8 +2268,10 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     elevation: 4,
   },
-  railBtn: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  railRow: { flexDirection: 'row' },
+  railBtn: { width: RAIL_BUTTON, height: RAIL_BUTTON, alignItems: 'center', justifyContent: 'center' },
   railLine: { borderTopWidth: 1, borderTopColor: C.line },
+  railLineRow: { borderLeftWidth: 1, borderLeftColor: C.line },
   pinsFold: {
     height: PINS_ROW,
     flexDirection: 'row',

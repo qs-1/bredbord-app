@@ -49,7 +49,7 @@ export function Stepper({ spec, onChange }: { spec: StepperSpec; onChange: (valu
       >
         <Icon name="minus" color={spec.value <= spec.min ? C.line2 : C.ink} />
       </Press>
-      <View style={s.field}>
+      <View style={[s.field, typing && { borderColor: C.ink }]}>
         <TextInput
           style={s.input}
           value={text}
@@ -107,6 +107,8 @@ const s = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minWidth: 0,
+    outlineWidth: 0,
     padding: 0,
     fontFamily: F.mono,
     fontSize: 14,

@@ -50,8 +50,10 @@ export const Sheet = forwardRef<
      * to rest (false).
      */
     onMoving?: (moving: boolean) => void;
+    /** Stands at the right this wide, `right` in from the edge, rather than all across. */
+    side?: { width: number; right: number } | null;
   }
->(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight, onMoving }, ref) {
+>(function Sheet({ stops, bottom, onSettle, header, children, position, dragAll, onHeight, onMoving, side }, ref) {
   const { height: screen } = useWindowDimensions();
   const tallest = stops[stops.length - 1];
   /** How much shows now. */
@@ -211,7 +213,10 @@ export const Sheet = forwardRef<
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: -shown.value }] }));
 
   return (
-    <Animated.View pointerEvents="box-none" style={[s.sheet, { height: screen, bottom: bottom - screen }, style]}>
+    <Animated.View
+      pointerEvents="box-none"
+      style={[s.sheet, { height: screen, bottom: bottom - screen }, side ?? s.across, style]}
+    >
       {dragAll ? (
         <GestureDetector gesture={pan}>
           <View style={s.all}>
@@ -267,8 +272,6 @@ export const Sheet = forwardRef<
 const s = StyleSheet.create({
   sheet: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     backgroundColor: C.card,
     borderTopLeftRadius: R.sheet,
     borderTopRightRadius: R.sheet,
@@ -277,6 +280,7 @@ const s = StyleSheet.create({
     borderColor: C.line,
     elevation: 12,
   },
+  across: { left: 0, right: 0 },
   all: { flex: 1 },
   grip: { height: 22, alignItems: 'center', justifyContent: 'center' },
   bar: { width: 36, height: 4, borderRadius: 2, backgroundColor: C.line2 },
