@@ -48,6 +48,8 @@ export interface CircuitInfo {
   synced: string | null;
   /** The `picture` stamp last saved to the account. */
   pictureUp: number;
+  /** How wide the picture is, in pixels, when this phone's desk took it. Not there for one from when they were 480. */
+  pictureWidth?: number;
   /**
    * docHash of the circuit as it was when the phone and the account last matched. updated_at moves
    * for likes and remixes too, so this is what tells a real change made on another device.
@@ -378,7 +380,7 @@ export async function duplicateCircuit(id: string): Promise<CircuitInfo | null> 
     remixOf: from.remixOf,
   });
   const picture = await readPicture(id);
-  if (picture) await savePicture(copy.id, picture, from.pictureCustom);
+  if (picture) await savePicture(copy.id, picture, from.pictureCustom, from.pictureWidth);
   return copy;
 }
 
@@ -391,15 +393,20 @@ export function pictureNow(id: string): string | null | undefined {
 }
 
 /**
- * `jpeg` is a data URL; `custom` when the person framed it (otherwise it's the automatic one, from above).
+ * `picture` is a data URL; `custom` when the person framed it (otherwise it's the automatic one, from above); `width` when
+ * the desk just took it.
  * The circuit itself hasn't changed: sync.ts sends the picture without it.
  */
-export async function savePicture(id: string, jpeg: string, custom = false): Promise<void> {
-  await AsyncStorage.setItem(pictureKey(id), jpeg);
-  pictures.set(id, jpeg);
+export async function savePicture(id: string, picture: string, custom = false, width?: number): Promise<void> {
+  await AsyncStorage.setItem(pictureKey(id), picture);
+  pictures.set(id, picture);
   const list = await all();
-  await writeList(list.map((c) => (c.id === id ? { ...c, picture: Date.now(), pictureCustom: custom } : c)));
+  const now = { picture: Date.now(), pictureCustom: custom, pictureWidth: width };
+  await writeList(list.map((c) => (c.id === id ? { ...c, ...now } : c)));
 }
+
+/** How wide the desk's pictures are (PICTURE in the website's src/view/picture.ts). */
+export const PICTURE_WIDTH = 1200;
 
 export async function readPicture(id: string): Promise<string | null> {
   const known = pictures.get(id);
@@ -625,6 +632,8 @@ export function fromAccount(
       ...(same ? { created: now.created, changed: now.changed } : { parts: partsOf(doc), boards: boardsOf(doc) }),
       picture: picture ? stamp : (was?.picture ?? 0),
       pictureUp: picture ? stamp : (was?.pictureUp ?? 0),
+      // A JPEG may be a small one from before.
+      pictureWidth: picture ? (picture.startsWith('data:image/webp') ? PICTURE_WIDTH : undefined) : was?.pictureWidth,
       dirty: false,
     };
     await writeList(was ? list.map((c) => (c.id === target ? next : c)) : [...list, next]);

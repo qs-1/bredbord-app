@@ -108,8 +108,17 @@ export class Account {
   whileFetching = async () => undefined;
   /** Runs while a picture is on its way up. */
   whileUploading = async () => undefined;
+  /** The kind of each picture it was sent, by name. */
+  pictures = new Map();
   storage = {
-    from: () => ({ upload: async () => (await this.whileUploading(), { error: null }), remove: async () => ({}) }),
+    from: () => ({
+      upload: async (name, _bytes, { contentType }) => {
+        await this.whileUploading();
+        this.pictures.set(name, contentType);
+        return { error: null };
+      },
+      remove: async (names) => (names.forEach((n) => this.pictures.delete(n)), {}),
+    }),
   };
   /** Whether a name has been picked. */
   named = true;

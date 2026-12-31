@@ -63,4 +63,14 @@ test('half a picture isn’t taken for a whole one', () => {
   const url = (bytes) => `data:image/jpeg;base64,${bytes.toString('base64')}`;
   assert.ok(cameWhole(url(jpeg)));
   for (const end of [-1, -2, -3, 20_000]) assert.ok(!cameWhole(url(jpeg.subarray(0, end))));
+  // A WebP says at its start how long it is: here in all the ways its length can end as base64.
+  for (const more of [70_000, 70_002, 70_004]) {
+    const webp = Buffer.alloc(8 + more, 7);
+    webp.write('RIFF', 0, 'latin1');
+    webp.writeUInt32LE(more, 4);
+    webp.write('WEBP', 8, 'latin1');
+    const kept = (bytes) => `data:image/webp;base64,${bytes.toString('base64')}`;
+    assert.ok(cameWhole(kept(webp)));
+    for (const end of [-1, -2, -3, 20_000]) assert.ok(!cameWhole(kept(webp.subarray(0, end))));
+  }
 });

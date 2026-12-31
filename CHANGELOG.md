@@ -2,6 +2,10 @@
 
 The Release workflow puts a version's section on its GitHub release, so add one before releasing.
 
+## 0.9.1
+
+- Pictures of circuits are much sharper, on their cards, on their pages and in the links you send. A circuit gets its new one the next time you open it. If you framed a picture yourself, frame it again to make it sharp
+
 ## 0.9.0
 
 - Play: try an example or a circuit somebody shared, without changing it or keeping a copy. Remix makes a copy of your own

@@ -44,6 +44,8 @@ export function FadeImage({ uri, style }: { uri: string; style: StyleProp<ImageS
       source={{ uri }}
       style={[style, { opacity }]}
       fadeDuration={0}
+      // Read at the size it's shown: a list of whole ones takes a lot of the phone's memory.
+      resizeMethod="resize"
       onLoad={() => {
         if (Date.now() - asked.current < 80) opacity.setValue(1);
         else Animated.timing(opacity, { toValue: 1, duration: 150, easing: EASE, useNativeDriver: true }).start();
