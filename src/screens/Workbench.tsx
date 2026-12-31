@@ -68,6 +68,7 @@ import {
   duplicateCircuit,
   freeName,
   getCircuit,
+  PICTURE_WIDTH,
   savePicture,
   updateCircuit,
   type CircuitInfo,
@@ -469,20 +470,21 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
   const edited = useRef(false);
 
   // The circuit's picture is taken from above, and only when there's something new to show: it
-  // changed since the last one, or it has none. A picture the person framed is left alone.
-  // Resolves to whether the desk was asked.
+  // changed since the last one, it has none, or that one is from when they were small. A picture the person framed is
+  // left alone. Resolves to whether the desk was asked.
   const refreshPicture = useCallback(async (): Promise<boolean> => {
     const to = await saved.id;
     // One the desk can't show all of keeps the picture it has.
     if (!to || saved.partial) return false;
     const info = await getCircuit(to);
     if (!info || info.pictureCustom) return false;
-    if (!edited.current && info.picture) return false;
+    if (!edited.current && info.picture && info.pictureWidth === PICTURE_WIDTH) return false;
     edited.current = false;
     send({ type: 'picture', view: 'top' });
     return true;
   }, [send, saved]);
 
+  const pictureTaken = useRef<() => void>(() => undefined);
   const pictureLater = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(pictureLater.current), []);
 
@@ -524,8 +526,10 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
       leaving.current = true;
       // The picture for the home screen is the last thing on the way out; leave anyway if the desk
       // doesn't answer. With nothing changed there's nothing to wait for.
+      const taken = new Promise<void>((done) => (pictureTaken.current = done));
       const asked = await refreshPicture().catch(() => false);
-      setTimeout(() => navigation.goBack(), asked ? 220 : 0);
+      if (asked) await Promise.race([taken, new Promise((done) => setTimeout(done, 1500))]);
+      navigation.goBack();
     };
     void onceKept(() => void go());
   }, [navigation, send, refreshPicture, onceKept, visiting]);
@@ -847,8 +851,9 @@ export function Workbench({ navigation, route }: NativeStackScreenProps<Screens,
         return;
       case 'picture':
         // The picture is the last thing on the way out; a shared circuit's online copy follows.
+        pictureTaken.current();
         void saved.id?.then((to) =>
-          savePicture(to, m.jpeg as string, m.view === 'current')
+          savePicture(to, m.jpeg as string, m.view === 'current', PICTURE_WIDTH)
             // One the person framed is said when it's lost; the automatic one is taken again another time.
             .catch(() => {
               if (m.view === 'current') note('Couldn’t save the picture: there’s no room for it here');

@@ -352,6 +352,33 @@ test('a picture framed on the phone goes up by itself, and a newer circuit doesn
   assert.equal(info.pictureUp, info.picture);
 });
 
+test('a picture goes up as the kind it is, over the one that was there, and goes with its circuit', async () => {
+  const t = await open();
+  for (const type of ['image/jpeg', 'image/webp']) {
+    await t.phone.circuits.savePicture(t.info.id, `data:${type};base64,AAAA`);
+    await t.phone.sync.push(t.info.id);
+    assert.deepEqual([...t.account.pictures.values()], [type]);
+  }
+  await t.phone.circuits.deleteCircuit(t.info.id);
+  await t.phone.sync.syncNow();
+  assert.equal(t.account.pictures.size, 0);
+});
+
+test('a small picture from before that comes down is known from a sharp one', async () => {
+  const t = await open();
+  const width = async () => (await t.phone.circuits.getCircuit(t.info.id)).pictureWidth;
+  for (const [picture, wide] of [
+    ['data:image/webp;base64,AAAA', 1200],
+    [JPEG, undefined],
+  ]) {
+    t.account.picture = async () => picture;
+    t.account.change(t.row, t.row.doc);
+    await t.phone.sync.syncNow();
+    assert.equal(await t.phone.circuits.readPicture(t.info.id), picture);
+    assert.equal(await width(), wide);
+  }
+});
+
 test('a desk under another one still hears of a newer version', async () => {
   const t = await open();
   const heard = [];

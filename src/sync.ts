@@ -50,13 +50,22 @@ function missingPictureCustomColumn(error: { code?: string; message?: string } |
   return !!error && ['42703', 'PGRST204'].includes(error.code ?? '') && /picture_custom/i.test(error.message ?? '');
 }
 
-/** The JPEG's bytes. An ArrayBuffer: on the phone, Supabase's upload sends a Uint8Array as nothing. */
-function jpegBytes(dataUrl: string): ArrayBuffer {
+/** What kind of picture a data URL is: a WebP from the desk as it is now, a JPEG from Safari or from before. */
+const typeOf = (dataUrl: string): string => (dataUrl.startsWith('data:image/webp') ? 'image/webp' : 'image/jpeg');
+
+/** A picture's bytes. An ArrayBuffer: on the phone, Supabase's upload sends a Uint8Array as nothing. */
+function bytesOf(dataUrl: string): ArrayBuffer {
   const raw = atob(dataUrl.slice(dataUrl.indexOf(',') + 1));
   const out = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out.buffer;
 }
+
+/**
+ * Where a circuit's picture is in the account. The name ends in .jpg for a WebP too, as on the website: older versions of
+ * the app put a JPEG there and delete that name, so there's always one picture of a circuit and never one left behind.
+ */
+const picturePath = (owner: string, remoteId: string): string => `${owner}/${remoteId}.jpg`;
 
 /** Who's signed in with a name, the only time anything is saved to an account. */
 function signedIn(): { uid: string } | null {
@@ -237,10 +246,10 @@ async function sendPicture(
   const picture = synced ? await readPicture(info.id) : null;
   if (!supabase || !picture || !synced) return null;
   const sb = supabase;
-  const path = `${uid}/${remoteId}.jpg`;
+  const path = picturePath(uid, remoteId);
   const up = await sb.storage
     .from('pictures')
-    .upload(path, jpegBytes(picture), { contentType: 'image/jpeg', upsert: true });
+    .upload(path, bytesOf(picture), { contentType: typeOf(picture), upsert: true });
   if (up.error) return null;
   const write = (fields: Record<string, unknown>) =>
     sb.from('circuits').update(fields).eq('id', remoteId).eq('updated_at', synced).select('updated_at');
@@ -278,7 +287,7 @@ async function flushGone(uid: string): Promise<void> {
     }
     const { error } = await supabase.from('circuits').delete().eq('id', g.id);
     if (error) left.push(g);
-    else await supabase.storage.from('pictures').remove([`${g.owner}/${g.id}.jpg`]);
+    else await supabase.storage.from('pictures').remove([picturePath(g.owner, g.id)]);
   }
   if (left.length !== gone.length) await setGone(left);
 }

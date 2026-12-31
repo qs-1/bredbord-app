@@ -39,7 +39,14 @@ export const inTime =
   };
 
 /**
- * Whether a picture (a JPEG, as a data URL) came to its end. With the connection lost on the way, Android hands over the
- * part that came as if it were all of it.
+ * Whether a picture (a WebP or a JPEG, as a data URL) came to its end. With the connection lost on the way, Android hands
+ * over the part that came as if it were all of it.
  */
-export const cameWhole = (jpeg: string): boolean => atob(jpeg.slice(-8)).endsWith('\xff\xd9');
+export function cameWhole(picture: string): boolean {
+  const data = picture.slice(picture.indexOf(',') + 1);
+  const start = atob(data.slice(0, 16));
+  if (!start.startsWith('RIFF')) return atob(data.slice(-8)).endsWith('\xff\xd9');
+  // A WebP has no mark at its end, but says at its start how many bytes come after the first eight.
+  const said = [7, 6, 5, 4].reduce((n, i) => n * 256 + start.charCodeAt(i), 0) + 8;
+  return (data.length / 4) * 3 - (/=*$/.exec(data)?.[0].length ?? 0) >= said;
+}
